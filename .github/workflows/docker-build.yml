@@ -3,11 +3,15 @@ name: Docker Build
 # Builds the backend image and pushes it to Docker Hub, for the Unraid container
 # to pull (Docker tab -> Check for Updates). Mirrors homescreen-hero's nightly build.
 # Needs repo secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
+#
+# Channels: main -> :latest (releases), develop -> :nightly (testing).
+# A manual run from any other branch also publishes :nightly.
 
 on:
   push:
     branches:
       - main
+      - develop
     paths-ignore:
       - '**.md'
       - 'app/**'      # the Expo app isn't in the image
@@ -20,6 +24,8 @@ permissions:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    env:
+      CHANNEL: ${{ github.ref_name == 'main' && 'latest' || 'nightly' }}
 
     steps:
       - name: Checkout code
@@ -40,7 +46,7 @@ jobs:
           context: .
           push: true
           tags: |
-            trentferguson/lightlings:latest
+            trentferguson/lightlings:${{ env.CHANNEL }}
             trentferguson/lightlings:${{ github.sha }}
-          cache-from: type=registry,ref=trentferguson/lightlings:latest
+          cache-from: type=registry,ref=trentferguson/lightlings:${{ env.CHANNEL }}
           cache-to: type=inline
