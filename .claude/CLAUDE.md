@@ -105,7 +105,7 @@ uv pip compile lightlings/requirements.in --universal --python-version 3.12 --ge
 
 # App (from app/)
 npx expo start --clear          # scan QR with iPhone camera; Expo Go must be signed in to the same Expo account
-npx tsc --noEmit                # typecheck (app-tabs.web.tsx has a known template type error - web only)
+npx tsc --noEmit                # typecheck (CI runs this too - keep it at zero errors)
 npx expo install <package>      # never npm install directly - resolves SDK-compatible versions
 ```
 

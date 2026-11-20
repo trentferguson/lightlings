@@ -1,0 +1,71 @@
+name: CI
+
+# Lint + tests for the backend, typecheck for the app. Runs on every PR into develop/main
+# (make "backend" and "app" required checks in the branch ruleset) and on pushes to them.
+#
+# Both jobs always run, even when a PR only touches one side: a required check that's
+# skipped by a `paths:` filter never reports, and GitHub then blocks the PR forever.
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same PR/branch cancels the run it replaces
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            lightlings/requirements.txt
+            lightlings/requirements-dev.txt
+
+      # Two installs: requirements.txt is hash-pinned (--require-hashes, like the Docker
+      # image) and pip won't mix hashed and unhashed files in one call
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r lightlings/requirements.txt
+          pip install -r lightlings/requirements-dev.txt
+
+      - name: Ruff
+        run: ruff check . --output-format=github
+
+      - name: Pytest
+        run: python -m pytest -q
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # No .expo/types in CI (expo start generates them); the casts in the app don't
+      # depend on them, so the check is the same as locally
+      - name: Typecheck
+        run: npx tsc --noEmit
