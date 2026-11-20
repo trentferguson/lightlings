@@ -1,0 +1,72 @@
+# Bond: each companion's own level, earned by completing runs with it equipped
+# (plus wishes, weekly bounties and expeditions). Run tuning lives here.
+#
+# Bond XP per completed run = base_xp of its category x every bonus that applies.
+# Only runs after tracking started count, credited to whichever companion was
+# equipped when the run happened.
+#
+# PRICING (docs/other/balance.md): Bond pays for time spent playing together, at
+# 2 Bond per minute. A category's base_xp = its typical minutes x 2, so an hour of
+# anything earns about the same; bonuses then reward playing well. Every other
+# Bond source is priced off these base_xp values (wishes, bounties) or off hours
+# (expeditions), so change a base_xp and re-check the wishes and bounties that
+# ask for that category.
+
+curve:
+  max_level: 10
+  # Level 1->2 costs base_cost, each level after costs cost_step more
+  # (250, 400, 550 ... 1,450 = 7,650 Bond XP to max). Tuned so the reference week
+  # in docs/other/balance.md (~5h of play) maxes the equipped companion in ~3 weeks -
+  # quick enough that switching companions and levelling the next one feels good.
+  base_cost: 250
+  cost_step: 150
+
+# First match wins, so list the most specific categories first. `match` works
+# like bounties: activity modes and/or catalog content (82 = dungeon, 87 = lost sector).
+categories:
+  - id: dungeon
+    name: Dungeon
+    base_xp: 150  # ~75 min
+    # Older dungeon runs were tagged "story", so catalog dungeons match too
+    match: { modes: [82], catalog: [{ kind: dungeon }] }
+
+  - id: exotic-mission
+    name: Exotic mission
+    base_xp: 80  # ~40 min
+    match: { catalog: [{ kind: exotic_mission }] }
+
+  - id: lost-sector-master
+    name: Lost sector (Master)
+    base_xp: 30  # ~15 min
+    match: { catalog: [{ kind: lost_sector, variant: master }] }
+
+  - id: lost-sector
+    name: Lost sector
+    base_xp: 20  # ~10 min
+    match: { modes: [87], catalog: [{ kind: lost_sector }] }
+
+  - id: mission-legendary
+    name: Campaign mission (Legendary)
+    base_xp: 60  # ~30 min
+    match: { catalog: [{ kind: mission, variant: legendary }] }
+
+  - id: mission
+    name: Campaign mission
+    base_xp: 40  # ~20 min
+    match: { catalog: [{ kind: mission }] }
+
+  - id: solo-op
+    name: Solo Op
+    base_xp: 30  # ~15 min
+    match: { catalog: [{ kind: solo_op }] }
+
+bonuses:
+  solo: 1.5
+  deathless: 1.25
+  # Faster than every earlier full run of the same activity (needs a previous time to beat)
+  personal_best: 1.2
+  # First completion of this activity in the current Destiny week - rewards variety
+  first_this_week: 1.25
+
+# Joined an activity already in progress: base XP is scaled by this
+joined_midway: 0.5

@@ -1,0 +1,62 @@
+# Trinkets: little collectibles your companions bring home from expeditions. They fill
+# the Collections page, and each companion can show one off in its habitat (two once
+# it's prestiged). See docs/guides/trinkets.md for adding one.
+#
+# Restart the backend after editing (the server log lists what loaded).
+
+# Lowest to highest - the order matters: expedition `rarity_boost` lifts the higher
+# tiers, and bad-luck protection works on the top one. `weight` is how often a drop is
+# that rarity, relative to the others.
+rarities:
+  common:    { name: Common,    color: "#C9CED8", weight: 60 }
+  uncommon:  { name: Uncommon,  color: "#7BC866", weight: 25 }
+  rare:      { name: Rare,      color: "#74A6F2", weight: 11 }
+  legendary: { name: Legendary, color: "#B98CFF", weight: 3.5 }
+  exotic:    { name: Exotic,    color: "#F2C44D", weight: 0.5 }
+
+# The lowest rarity that gets an ability (see `ability:` below)
+ability_rarity: rare
+
+# Each trinket's sprite is <id>.png in this folder.
+# sources: where it can drop -
+#   any            every expedition
+#   an expedition kind, e.g. dungeon or lost_sector (expeditions/expeditions.yaml)
+#   a content id, e.g. duality - only expeditions to that destination
+#
+# ability: rare and up only, and every one of those needs one. An expedition
+# bonus that works while a companion *on the fireteam* has the trinket on display.
+#   name, description   shown in the app
+#   effect              exactly one of:
+#                         success       added to the success chance (0.03 = +3%)
+#                         loot_chance   multiplies the chance of finding a trinket (1.2)
+#                         rarity_boost  rarer finds, like a specialist (0.3)
+#                         faster        shortens the trip by this share (0.25)
+#   kinds               optional: only on these expedition kinds, e.g. [dungeon]
+# Values by rarity: docs/other/balance.md (the pricing test enforces them).
+# Placeholders for now - the real set comes later.
+trinkets:
+  - id: tower-token
+    name: Tower Token
+    rarity: common
+    flavor: "Worth nothing. I'm keeping it anyway."
+    sources: [any]
+
+  - id: ghostlight-lantern
+    name: Ghostlight Lantern
+    rarity: rare
+    flavor: "It glows brighter when you're nearby."
+    sources: [any]
+    ability:
+      name: Guiding light
+      description: Better odds on every expedition
+      effect: { success: 0.03 }
+
+  - id: paracausal-shard
+    name: Paracausal Shard
+    rarity: exotic
+    flavor: "Warm to the touch. Very not normal."
+    sources: [dungeon]
+    ability:
+      name: Bent time
+      description: Expeditions come home sooner
+      effect: { faster: 0.25 }

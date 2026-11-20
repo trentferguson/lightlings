@@ -1,0 +1,159 @@
+# Lightlings
+
+A Destiny 2 solo completion tracker: a self-hosted FastAPI backend that syncs with the Bungie API, plus an Expo (React Native) iPhone app. Completing content earns XP that levels up a Ghost-style companion. Single user, just for fun. Full design brief lives in `docs/BRIEF.md` (local only, gitignored).
+
+**Adding content** (activities, companions, dialogue, habitats, wishes, bounties, expeditions, trinkets, seals): follow the step-by-step guides in `docs/guides/` - keep them up to date when a content format changes. Pricing rules: `docs/other/balance.md`.
+
+## Tech Stack
+
+**Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.0, Alembic (migrations), SQLite (WAL), Pydantic, APScheduler 3.x
+**App:** Expo SDK 58, React Native, TypeScript, Expo Router (native tabs) — see `app/AGENTS.md`
+**Testing:** pytest; Ruff for lint
+**Dev environment:** Windows, no Mac — the app runs on iPhone via Expo Go; iOS builds go through EAS
+
+## Project Structure
+
+```
+lightlings/
+├── content/                    # Hand-curated catalog YAML (source of truth for what exists)
+├── lightlings/       # Backend (layout mirrors homescreen-hero)
+│   ├── core/
+│   │   ├── config/             # Env-based config (LL_* vars, _FILE secrets, .env)
+│   │   ├── db/                 # context.py (whose database), session, models, account helpers; migrate.py + migrations/ (Alembic, run by init_db)
+│   │   ├── integrations/       # bungie_client.py - HTTP client, OAuth, retries
+│   │   ├── bungie_auth.py      # Client factory, DB token store, account linking
+│   │   ├── catalog.py          # content/*.yaml -> content + goals tables (parsed once, hashed, `renames:`)
+│   │   ├── ready.py            # ensure_ready(user): migrate, catalog if changed, rematch, equip history
+│   │   ├── sync.py             # Bungie -> raw facts (record_states, activity_runs, characters)
+│   │   ├── matcher.py          # raw facts + manual_checks + catalog -> completions
+│   │   ├── progress.py         # View building (content views, feed, unseen, XP)
+│   │   ├── progression.py      # XP -> level curve (100% of the catalog = level 50)
+│   │   └── scheduler.py        # Background sync (APScheduler)
+│   ├── web/                    # FastAPI app, routers, schemas, token auth dep
+│   └── __main__.py             # CLI: catalog | auth | status | sync | progress | check | uncheck
+├── app/                        # Expo app (src/app = routes, src/components, src/lib/api.ts)
+├── tests/
+├── spike/                      # Throwaway Bungie exploration (gitignored)
+└── data/                       # Runtime SQLite DB (holds OAuth tokens) + logs (gitignored)
+```
+
+## Architecture
+
+Three layers, each written by exactly one step:
+1. **Catalog** (`content`, `goals`) — parsed from `content/*.yaml` once per process and written into a database when its stored hash (`meta.catalog_hash`) differs (`core/ready.py`). Renaming an id needs a `renames:` entry (see `docs/guides/activities.md`).
+2. **Raw Bungie facts** (`record_states`, `activity_runs`, `characters`, `bungie_account`) — written only by sync.
+3. **Completions** — fully derived by the matcher from raw facts + `manual_checks` + catalog, then diffed into the table. Never written directly.
+
+- **XP is never stored** — it's `SUM(goal.xp)` over completions; the level comes from `progression.py`.
+- Variants imply lower variants (`solo_flawless` -> `solo`, `flawless` -> `clear`) with cumulative XP; `goal.implies` holds the full closure, resolved at load time.
+- Evidence ranking in the matcher: verified > manual, own evidence > implied, then earliest.
+- Verified and manual completions earn the **same XP**; "verified" is cosmetic.
+- First-sync completions are flagged `before_tracking` (count for XP, hidden from the recent feed).
+- API-found completions start `seen_at = NULL` until the app acknowledges them (`POST /api/completions/seen`).
+
+**Companions, Bond, bounties, wishes** (the game layer):
+- Companions are sprite folders in `content/companions/` (see its README). They unlock by **player level**; their color variants unlock by that companion's **Bond level**.
+- App: on Home, tapping the companion's **name** (with its swap chip) opens the companion picker (`app/src/components/companion-sheet.tsx`, an in-screen bottom sheet) - it only picks *which* companion. The **Customize** button beside it opens `app/src/app/customize.tsx` (a full page), where looks, habitat and trinkets are chosen. Each companion remembers its last look (`companion_looks` preference); `PUT /api/companions/active` without `variant_id` restores it.
+- Names: companions can be renamed on Customize (pencil by the name; `companion_names` preference, `PUT /api/companions/{id}/name`, max 16 chars, blank = back to the default). The YAML `name` is the **species**; anything shown to the user uses `display_name()` / `display_names()` (`core/companions.py`) - the API's `name` is the display name and `species` the YAML one. Expedition reports keep the name they were written with.
+- Habitats (the scene a companion lives in): pure data in `content/habitats/habitats.yaml` - sky gradient, glow, stars, and `decor` from a small set the app knows how to draw (`skyline`, `traveler`, `motes`; adding a new kind means code in `app/src/components/habitat-scene.tsx` + `DECOR` in `core/habitats.py`). Unlock by **player level**; per companion (`companion_habitats` preference, `PUT /api/companions/{id}/habitat`). The first level-1 habitat is the default.
+- **Player XP = one-time goal completions** (the tracker). **Bond = repeatable play**: every completed run of a tracked PvE activity earns Bond for whichever companion was equipped *when the run happened* (`companion_equips` timeline), plus claimed bounty rewards and granted wishes. Completions do NOT feed Bond (no double-dipping).
+- Bond per run = category base XP × bonuses (solo, deathless, first-this-week, personal best; joined-midway halves) × the equipped companion's strongest matching **trait** (tagged `perk`, the old name). Traits boost Bond only, never player XP. Rules and curve in `content/bond/bond.yaml`. Only runs after `tracking_started_at` earn Bond; earlier runs still set personal-best times.
+- Traits (`core/traits.py`, `traits:` in companion.yaml; design: `docs/other/traits-design.md`): small rules, "when `hook`, if `when` conditions, then `effect`", from fixed menus (`CONDITIONS`, `EFFECTS`) the loader validates. Only the `run` hook exists so far (`bond_multiplier`). The first trait is the signature (its `loves` is the picker chip); later ones unlock by `min_bond` (highest Bond ever) or `prestige`, and only boost runs from after they unlocked (`_BondClock` in `core/bond.py`). At most one trait applies per run, the strongest. Conditions can read streaks, failed attempts and local time (`LL_TIMEZONE`), so `run_awards` walks failed runs too. Playstyle conditions (`precision_share`, `melee_share`, `ability_share`) read the run's PGCR kill breakdown (`activity_runs.pgcr_stats`), so sync fetches PGCRs for every post-tracking Bond run (`bond_run_filter`), not just catalog ones. Perks no longer exist. The YAML key is `hook:`, never `on:` (YAML parses a bare `on` as true).
+- Expedition **specialty** is its own companion.yaml field (`specialty: [dungeon]`, or `any` for the all-rounder Chicken), not derived from traits.
+- Weekly bounties: `content/bounties/bounties.yaml`. A seeded-random set per Destiny week (Tue 17:00 UTC), so only claims are stored. Progress counts this week's completed runs by activity mode or catalog content.
+- Wishes (the daily mechanic): `content/wishes/wishes.yaml`. The companion has one wish at a time; granting it (small Bond, ~40-60) makes the next one immediately, up to `daily_limit` (7) a day; the chain restarts at the daily reset (17:00 UTC). The app draws the day as a constellation (`app/src/components/wish-constellation.tsx`, one star per wish, left to right) that fills in as wishes are granted. Wish N is a seeded pick by (day, N), never the same twice in a row; only grants are stored (`wish_claims`). A wish only counts runs that *finished* after it was made (`period + time_played`), so one session can't fulfil a whole chain.
+- Expeditions: `content/expeditions/expeditions.yaml`, logic in `core/expeditions.py`. Benched companions (never the equipped one) go on a daily board of offers (seeded by day; destinations = content you'd completed by that day's reset). Success chance = type base + extra companions + average Bond + specialties (`specialty:` in companion.yaml; `any` = generalist), rolled and stored with the report **at send**, revealed only once back. Return time is derived: real time minus `run_speedup_minutes` per tracked run since sending, capped at `max_speedup`. Away companions can't be equipped (`away_until`); once back they're free even before the report is collected. Bond credits to every companion on it when **collected**.
+- Fireteam friendship (`friendship:` in expeditions.yaml, logic in `core/expeditions.py`): a pair's friendship = collected expeditions they shared (wipes count), derived, never stored. Tiers add to the success chance (rolled at send) and a line to the report (`pairs:` holds hand-written duo lines, `{a}`/`{b}` in their listed order). App: `app/src/components/friendship.tsx` - bench chip + odds row on the send screen, a tier-up strip in the report card, "Best friend" on Customize; companions say `friend_away` lines while their friend is out.
+- Companions talk: speech-bubble lines live in `content/companions/lines.yaml` (shared) + `lines:` in each `companion.yaml`; the app picks what to say (`app/src/lib/companion-chatter.ts`) from recent runs (`/api/bond/log` `tags`), completions and the current wish.
+- Prestige (`core/bond.py`): at max Bond a companion can be prestiged from Customize - its hearts start over at Bond 1. The only stored part is a `companion_prestiges` row per prestige; the level is `bond_for_xp(total - prestiges × max climb)`, so Bond earned at max carries over. `BondInfo.best_level` (highest ever) is what skins and expedition odds use, so prestiging never takes anything away. Bond-up celebrations track each prestige round separately (`engram#1`).
+- Trinkets (`core/trinkets.py`, `content/trinkets/` - YAML + one PNG per trinket, see its README): collectibles with rarities. Expeditions roll for one **at send** (stored in `expeditions.loot`; drop chance and `rarity_boost` per type, specialists find rarer ones, bad-luck protection for the top rarity), reveal its rarity on return and the trinket when collected. What you own is derived from collected expeditions, never stored. Shown on the Collections page (`app/src/app/trinkets.tsx`) and in the habitat: each companion displays one (`companion_displays` preference, right spot), two once prestiged. Rare-and-up trinkets have an **ability** (`ability:` in trinkets.yaml, menu `ABILITY_EFFECTS`): an expedition bonus (success, loot chance, rarity, shorter trip) that works while a companion *on the fireteam* displays it, applied at send (`carried_trinkets` / `combine` in `core/expeditions.py`) and stored with the outcome - so no display history is needed. Abilities never touch Bond. Design: `docs/other/rewards-design.md`.
+- Triumphs (`core/triumphs.py`, `content/triumphs/seals.yaml` - its header lists the objective types): **seals** made of **objectives**; complete every objective and the seal's **title** can be worn (`title` preference, `PUT /api/triumphs/title`), shown under your name on the Home banner. Progress is derived from history (pre-tracking completions count) - never stored. Completed seals celebrate once (`seals` in the celebration seen-markers). App: the Triumphs tab (`app/src/app/(tabs)/triumphs/` - seals, a personal-records placeholder, a Collections peek; `seal/[id].tsx` is a seal's page). Design: `docs/other/triumphs-design.md`.
+- **Pricing:** every XP and Bond value follows the rules in `docs/other/balance.md` (XP: difficulty ladder 10/25/50/100/200; Bond: 2 per minute of typical play, with wishes, bounties and expeditions priced off that). `tests/test_pricing.py` enforces them - price new content from the doc's cheat sheet, and if the test fails its message gives the right value.
+- Bond, like XP, is derived - never stored. Non-catalog config (bond, bounties, wishes, companions) lives in subfolders because the catalog loader rejects unknown keys in `content/*.yaml`.
+
+## Common Commands
+
+```bash
+# Backend (from repo root)
+.venv\Scripts\uvicorn lightlings.web.app:app --host 0.0.0.0 --port 8000
+.venv\Scripts\python -m lightlings auth      # link a Bungie account (paste the redirect URL)
+.venv\Scripts\python -m lightlings sync      # manual sync (also runs every 15 min in the server)
+.venv\Scripts\python -m lightlings progress  # completion table + XP
+.venv\Scripts\python -m pytest
+.venv\Scripts\ruff check .
+# Dependencies: edit lightlings/requirements.in, never requirements.txt (pinned + hashed), then:
+uv pip compile lightlings/requirements.in --universal --python-version 3.12 --generate-hashes -o lightlings/requirements.txt
+
+# Adding a column / changing the schema (Alembic; migrations live in core/db/migrations/versions/)
+#   1. edit the model in core/db/models.py
+#   2. autogenerate (compares the models with a throwaway DB at head - never opens the real one;
+#      refuses to write a file when nothing changed):
+.venv\Scripts\python -m lightlings revision "add expedition notes"
+#   3. read the new versions/NNNN_*.py - autogenerate misses renames (it sees drop + add) and data changes
+#   4. it runs on the next startup (init_db). tests/test_db.py fails if a model change has no migration.
+
+# Demo mode - a fake account in data/demo.sqlite; real data is never touched
+.venv\Scripts\python -m lightlings --demo demo        # wipe + re-seed the demo
+.venv\Scripts\python -m lightlings --demo serve       # run the API on demo data
+.venv\Scripts\python -m lightlings --demo simulate lost-sector-master [--fireteam] [--deaths N] [--days-ago D] [--joined-midway] [--time SECS] [--activity ls-perdition]
+# simulate kinds: lost-sector, lost-sector-master, mission, mission-legendary, exotic, solo-op, dungeon, crucible
+.venv\Scripts\python -m lightlings --demo return-expeditions   # bring every expedition home now
+.venv\Scripts\python -m lightlings [--demo] reset-board      # today's board offers sendable again (history kept)
+.venv\Scripts\python -m lightlings --demo grant-bond engram [--xp N]   # default: exactly enough for max Bond (to try Prestige)
+# Guards: seeding refuses unless the DB file is demo.sqlite; simulate refuses unless the
+# linked account is the demo account (membership id 0). Sync is disabled for the demo account.
+
+# App (from app/)
+npx expo start --clear          # scan QR with iPhone camera; Expo Go must be signed in to the same Expo account
+npx tsc --noEmit                # typecheck (app-tabs.web.tsx has a known template type error - web only)
+npx expo install <package>      # never npm install directly - resolves SDK-compatible versions
+```
+
+Swagger UI: `http://localhost:8000/docs`
+
+## Code Style
+
+### Python
+- **Prefer `#` comments over docstrings.** Comments explain *why*, not *what*.
+- Type hints, modern syntax (`X | None`, `dict[...]`); Ruff enforces `E, W, F, I, UP, B, SIM` (pinned in `pyproject.toml`).
+- Store datetimes as **naive UTC** via `db.base.utcnow()`; API schemas serialize them with a `Z` suffix (`UtcDatetime`).
+- Sessions don't autoflush — `db.flush()` before querying rows added in the same session.
+
+### App
+- Follow `app/AGENTS.md`: check the SDK 58 docs before using Expo APIs; don't trust memory.
+- `EXPO_PUBLIC_*` values are embedded in the app in plain text — never put the API token there.
+
+## Environment Variables
+
+`.env` at the repo root (gitignored; see `.env.example`):
+- `LL_BUNGIE_API_KEY`, `LL_BUNGIE_CLIENT_ID`, `LL_BUNGIE_CLIENT_SECRET` — Bungie app (Confidential, for refresh tokens)
+- `LL_API_TOKEN` — bearer token the app must send; unset = auth disabled (local dev only)
+- `LL_SYNC_INTERVAL_MINUTES` — background sync interval, 0 disables (default 15)
+- `LL_INSTANT_EXPEDITIONS` — `1` makes expeditions return the moment they're sent (for testing; trips are backdated, outcomes unchanged)
+- `LL_TIMEZONE` — your IANA time zone (e.g. `America/Chicago`) for trait conditions like "runs after 10pm"; default UTC. Resets stay in UTC.
+- `LL_DB`, `LL_LOG_DIR`, `LL_CONTENT_DIR` — path overrides
+
+`app/.env.local`: `EXPO_PUBLIC_API_URL` — backend URL as seen from the phone (the PC's LAN IP).
+
+## Gotchas
+
+- **Schema changes go through Alembic** (`core/db/migrate.py`, see "Adding a column" above). `init_db()` runs `upgrade head` on every start, in one transaction: a migration that fails, or leaves a broken foreign key, rolls back and the file is untouched. Things to know:
+  - A database from before migrations (tables but no `alembic_version`) is refused, not converted: move it aside and start fresh.
+  - SQLite can't alter most things in place, so migrations use batch mode (copy the table, drop the original). Foreign keys are off on the migration connection for that reason and checked afterwards (`PRAGMA foreign_key_check`). Keep constraints named - `Base.metadata` has a naming convention, so new ones are automatically.
+  - No downgrades. Add tables and nullable columns freely; removing or renaming waits a release (docs/hosting-review.md B7).
+  - Never use `Base.metadata.drop_all()` to wipe a database - it leaves `alembic_version` behind and the next start thinks the empty file is up to date. Use `reset_db()`.
+  - **A migration must not lose data that can't be rebuilt.** Only `activity_runs` and `characters` can be dropped and resynced losslessly. `record_states` can't: Bungie has no completion dates, so `first_completed_at` / `completed_before_tracking` exist only here, and a resync redates every triumph to the resync and treats them as new. `completions` is rebuildable by the matcher (except `seen_at`, which only controls celebrations). Player choices - `manual_checks`, bounty/wish claims, `expeditions`, `companion_prestiges`, `companion_equips`, `preferences` - and `bungie_account.tracking_started_at` can't be rebuilt at all.
+- **Every database access needs a user context** (`core/db/context.py`, docs/hosting-review.md B1). There is no default database: `session_scope()` / `get_engine()` raise `NoUserContext` outside `user_context(user_id)`. Self-host has one user, `LOCAL_USER`, registered at startup (`use_local_database()`); the web dependency (`web/deps.py`, attached per `include_router` in `web/app.py` - a new router goes in that list), the scheduler job and the CLI each enter it. Things to know:
+  - Nothing happens on import: the engine, the log directory and `.env` are set up by `create_app()`, the CLI's `main()` and `tests/conftest.py`. `LL_DB` is read at startup.
+  - The web dependency is `async` on purpose - a contextvar set in a sync dependency never reaches the endpoint. New threads start with no user; wrap their work in `user_context`.
+  - Tests run inside the local user's context (conftest). Starlette's `TestClient` copies the caller's context into the app, so to prove something fails without a user, call it from a fresh thread (see `tests/test_db.py`).
+  - Engines use `NullPool` (no idle connections held per user); the WAL / `foreign_keys` pragmas are set by the engine factory.
+- **Linking a different Bungie account wipes the previous account's data** (raw facts, completions, manual checks).
+- Bungie API quirks found so far:
+  - Triumph names are flavor text — map hashes by hand in the catalog YAML.
+  - Newer dungeons' triumphs are character-scoped; the matcher checks profile + every character.
+  - The same activity instance can appear under two characters — `activity_runs` is keyed `(instance_id, character_id)`.
+  - `GetProfile` omits deleted characters; `GetHistoricalStatsForAccount` lists them.
+  - Bungie occasionally returns Cloudflare 52x errors; these are retried.
+- Expo CLI's browser login crashes on Windows (unquoted `&` in `cmd /c start`) — use `npx expo login --no-browser`.
+- **Expo Go's floating Tools button swallows taps on iPhone** — even with its cog hidden or elsewhere on screen, its overlay ate touches in the bottom-right corner (the Triumphs tab, the trinket sheet's Equip/Remove: only the buttons' left edges worked; the browser was fine). Turn it off in the Expo Go dev menu (shake, or `m` in the terminal). It isn't in real builds. If a button "only works at its edge" on the phone, check this first.

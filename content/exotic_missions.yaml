@@ -1,0 +1,111 @@
+# Exotic missions. Generated from the Manifest; triumph mappings set by hand.
+#
+# clear: activity history - every version of the mission counts (Portal Customize /
+#   Matchmade, pre-Portal hashes, Conquest).
+# legend / solo / solo_flawless: triumphs where Bungie has one, manual check-off
+#   otherwise. Master-difficulty triumphs aren't used (strict tiers).
+
+# XP follows the tier ladder in docs/other/balance.md: an exotic mission is medium
+# content (25), Legend or solo is one step (50), solo flawless is two (100).
+variants:
+  clear:         { xp: 25 }
+  legend:        { xp: 50,  implies: [clear] }
+  solo:          { xp: 50,  implies: [clear] }
+  solo_flawless: { xp: 100, implies: [solo] }
+
+exotic_missions:
+  - id: zero-hour
+    name: "Zero Hour"
+    location: The Last City
+    goals:
+      clear:         { activity: [1749077519, 1848771417, 2731208666, 3232506937, 3361746271] }
+      legend:
+      solo:          { record: 748425411 }
+      solo_flawless: { record: 1626830599 }
+  - id: the-whisper
+    name: "The Whisper"
+    location: Io
+    goals:
+      clear:         { activity: [74501540, 576782083, 1099555105, 3743446313, 3871520787] }
+      legend:
+      solo:          { record: 3051225076 }
+      solo_flawless: { record: 432190114 }
+  - id: presage
+    name: "Presage"
+    location: The Derelict Leviathan
+    goals:
+      clear:         { activity: [732517831, 935938264, 2124066889, 3184924541, 3366724649, 3883295757, 4201846671, 4212753278, 4263059283] }
+      legend:
+      solo:
+      solo_flawless: { record: 4206923617 }
+  - id: vox-obscura
+    name: "Vox Obscura"
+    location: Mars
+    goals:
+      clear:         { activity: [429161651, 613120446, 666172264, 901429423, 2668737148] }
+      legend:
+      solo:
+      solo_flawless:
+  - id: operation-seraphs-shield
+    name: "Operation: Seraph's Shield"
+    location: Seraph Facility
+    goals:
+      clear:         { activity: [202306511, 995051012, 1221538367, 2258770894, 2919809209, 3645820853] }
+      legend:        { record: 3158510087 }
+      solo:          { record: 3645325693 }
+      solo_flawless: { record: 1282305097 }
+  - id: starcrossed
+    name: "Starcrossed"
+    location: The Black Garden
+    goals:
+      clear:         { activity: [196691221, 896748846, 1013336498, 1768099736, 3214480871] }
+      legend:        { record: 3187031381 }
+      solo:          { record: 3599195287 }
+      solo_flawless:
+  - id: avalon
+    name: "//node.ovrd.AVALON//"
+    location: European Dead Zone
+    goals:
+      clear:         { activity: [509188661, 775989808, 3083261666, 3755529435, 3951571983] }
+      legend:        { record: 3424097019 }
+      solo:          { record: 1967189514 }
+      solo_flawless:
+  - id: kells-fall
+    name: "Kell's Fall"
+    location: The Tangled Shore
+    goals:
+      clear:         { activity: [133833536, 264074906, 367562924, 715393254, 824124764, 1044034163, 1583447699, 1948474391, 2469127664, 3212612420, 3296787721, 3447248293, 3878270936] }
+      legend:
+      solo:          { record: 2125942826 }
+      solo_flawless:
+  - id: encore
+    name: "Encore"
+    location: Arcadian Valley
+    goals:
+      clear:         { activity: [655052177, 1550266704, 2166410122, 2362862865, 2362862866, 2362862867, 2741939455, 2880643894, 3120544689, 3542111804, 3542111805, 3542111807] }
+      legend:
+      solo:
+      solo_flawless:
+  - id: heliostat
+    name: "Heliostat"
+    location: Earth
+    goals:
+      clear:         { activity: [960125074, 1402745928, 2384839795, 3296536505, 4024710646, 4025763100, 4129522203] }
+      legend:
+      solo:
+      solo_flawless:
+  - id: derealize
+    name: "Derealize"
+    goals:
+      clear:         { activity: [1402729521, 1677357094, 2883193556, 2989816034] }
+      legend:
+      solo:
+      solo_flawless:
+  - id: oblation
+    name: "Oblation"
+    location: The Moon
+    goals:
+      clear:         { activity: [866585819, 1265533195, 1563097554, 2551929583, 2557245084, 2733919295, 3052331015, 4092098458] }
+      legend:
+      solo:
+      solo_flawless:

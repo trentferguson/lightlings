@@ -1,0 +1,98 @@
+# Falcon - a proud little bird of prey with a purple-slate back and a cream chest.
+# Fast and fierce: it loves a quick run and a new personal best.
+#
+# Commissioned art (55x64), centred in 64x64 frames. Bob, blink, hop and happy
+# (^ eyes + blush) were edited from the single idle piece.
+
+name: Falcon
+unlock_level: 5   # TEMP for testing - set back to 30
+frame_size: [64, 64]
+frames: [idle, idle, blink, hop, happy]
+
+# Back + wings are three shades (top / left / right). Some skins also move the
+# cream chest (four shades) so the whole bird changes.
+variants:
+  - id: peregrine
+    name: Peregrine
+    bond_level: 3
+    colors:
+      "#6A6281": "#5E7290"   # back -> slate blue
+      "#4F485E": "#475770"
+      "#403A49": "#384559"
+  - id: gyrfalcon
+    name: Gyrfalcon
+    bond_level: 6
+    colors:
+      "#6A6281": "#D0D4DC"   # back -> pale grey
+      "#4F485E": "#A9AEBA"
+      "#403A49": "#878C9A"
+      "#FCECD5": "#FFFFFF"   # chest -> snow white
+      "#EFD4BB": "#EEF0F4"
+      "#DDC1AA": "#D6D9E1"
+      "#AB8F7D": "#A7ABB8"
+  - id: solar
+    name: Solar
+    bond_level: 9
+    colors:
+      "#6A6281": "#F08A3C"   # back -> Solar orange
+      "#4F485E": "#C4622A"
+      "#403A49": "#97461F"
+      "#FCECD5": "#FFF4D6"   # chest -> warm gold
+      "#EFD4BB": "#FFE2A8"
+      "#DDC1AA": "#F2C77E"
+      "#AB8F7D": "#C7924C"
+
+# Strike missions: campaign Legendary and exotic missions
+specialty: [mission-legendary, exotic-mission]
+
+# Traits: its rules (see docs/guides/companions.md). The first is its signature.
+traits:
+  - id: stoop
+    name: Stoop
+    description: Extra Bond from runs under 15 minutes
+    loves: Quick runs
+    hook: run
+    when: { under_minutes: 15 }
+    effect: { bond_multiplier: 1.2 }
+
+  - id: raptor-eye
+    name: Raptor's eye
+    description: Extra Bond when you set a personal best
+    min_bond: 5
+    hook: run
+    when: { personal_best: true }
+    effect: { bond_multiplier: 1.25 }
+
+  # From the run's PGCR; needs 20+ kills. A casual run is ~20% precision.
+  - id: deadeye
+    name: Deadeye
+    description: Extra Bond when 40% of your kills are precision kills
+    min_bond: 10
+    hook: run
+    when: { precision_share: 0.4 }
+    effect: { bond_multiplier: 1.2 }
+
+# Personality: proud, intense, a bit of a show-off about speed - but a softie
+# underneath. Mixed in with the shared lines in ../lines.yaml - see that file
+# for the events and {placeholders}.
+lines:
+  perk:
+    - "{activity}, in and out. That's how a falcon hunts."
+    - "Fast through {activity}. I barely had to flap."
+  completion:
+    - "{goal} on {activity}. Spotted it, dove, done."
+  personal_best:
+    - "A new best on {activity}! Nobody dives faster. Nobody."
+  solo_deathless:
+    - "Solo. Deathless. {activity}. You fly like one of us."
+  run:
+    - "{activity}. Next time, faster."
+  idle:
+    - "Kek-kek-kek! That's falcon for 'let's go'."
+    - "I can see a Fallen Ketch from here. Probably."
+    - "Fastest thing in the system. Look it up."
+  pet:
+    - "...the head feathers. Yes. Right there."
+    - "*proud fluff*"
+  asleep:
+    - "Zzz... diving... diving..."

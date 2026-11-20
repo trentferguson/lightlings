@@ -1,0 +1,660 @@
+// Thin client for the Lightlings backend.
+// Response types mirror lightlings/web/schemas.py.
+
+// Must be referenced with dot notation so Expo can inline it at build time
+const API_URL = process.env.EXPO_PUBLIC_API_URL;
+// The backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the app
+// bundle in plain text - fine for a personal build, replaced by sign-in later.
+const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
+
+const TIMEOUT_MS = 15_000;
+// "Sync now" blocks until the sync is done: ~3s normally, but a veteran's first
+// sync (years of history, then PGCRs) can take a minute or two
+const SYNC_TIMEOUT_MS = 180_000;
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+export function apiUrl(): string | undefined {
+  return API_URL;
+}
+
+export async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs: number = TIMEOUT_MS,
+): Promise<T> {
+  if (!API_URL) {
+    throw new ApiError('EXPO_PUBLIC_API_URL is not set - add it to app/.env.local');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_URL}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(`Can't reach the backend at ${API_URL}`);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const body = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    // FastAPI errors are {"detail": "..."} or {"detail": {"code", "message"}}
+    const detail = body?.detail;
+    const message = typeof detail === 'string' ? detail : detail?.message;
+    throw new ApiError(message ?? `HTTP ${resp.status}`, resp.status, detail?.code);
+  }
+  return body as T;
+}
+
+
+export type HealthComponent = {
+  ok: boolean;
+  error: string | null;
+  details: Record<string, unknown> | null;
+};
+
+export type HealthResponse = {
+  ok: boolean;
+  components: Record<string, HealthComponent>;
+};
+
+export type Level = {
+  level: number;
+  total_xp: number;
+  xp_into_level: number;
+  xp_for_next_level: number;
+};
+
+export type Goal = {
+  id: string;
+  variant: string;
+  xp: number;
+  verify_method: 'record' | 'activity' | null;
+  completed: boolean;
+  source: 'verified' | 'manual' | null;
+  implied_by: string | null;
+  completed_at: string | null;
+  before_tracking: boolean;
+  // Only goals the user ticked themselves can be unticked
+  manually_checked: boolean;
+};
+
+export type Content = {
+  id: string;
+  kind: string;
+  name: string;
+  expansion: string | null;
+  // Destination, e.g. "Europa" - for grouping lost sectors and Solo Ops
+  location: string | null;
+  available: boolean;
+  goals: Goal[];
+  children: Content[];
+  completed_goals: number;
+  total_goals: number;
+  xp_earned: number;
+  xp_total: number;
+};
+
+export type FeedItem = {
+  goal_id: string;
+  content_id: string;
+  content_name: string;
+  // dungeon, mission, lost_sector... (missing from older servers)
+  kind?: string;
+  parent_name: string | null;
+  variant: string;
+  completed_at: string;
+  source: 'verified' | 'manual';
+  xp: number;
+  implied: string[];
+};
+
+
+export type SealIcon = 'moon' | 'heart' | 'flag' | 'gem';
+
+export type TitleInfo = {
+  seal_id: string;
+  title: string;
+  color: string;
+  icon: SealIcon;
+};
+
+export type SealObjective = {
+  name: string;
+  description: string;
+  progress: number;
+  target: number;
+  complete: boolean;
+};
+
+export type Seal = {
+  id: string;
+  name: string;
+  title: string;
+  color: string;
+  icon: SealIcon;
+  objectives: SealObjective[];
+  completed: number;
+  total: number;
+  complete: boolean;
+};
+
+export type TriumphsResponse = {
+  seals: Seal[];
+  title: TitleInfo | null;
+};
+
+export type Summary = {
+  level: Level;
+  recent: FeedItem[];
+  // Not yet celebrated (oldest first) - ack with api.markSeen
+  unseen: FeedItem[];
+  progress: { kind: string; completed: number; total: number }[];
+  account_name: string | null;
+  last_synced_at: string | null;
+  title: TitleInfo | null;
+};
+
+export type MatchChanges = { added: string[]; removed: string[]; updated: string[] };
+
+export type CheckResponse = { changes: MatchChanges; level: Level };
+
+export type SyncResponse = {
+  status: 'success' | 'partial';
+  first_sync: boolean;
+  newly_completed: string[];
+  records_newly_completed: number;
+  activities_added: number;
+  pgcrs_fetched: number;
+  errors: string[];
+  level: Level;
+};
+
+export type Bond = {
+  // This round's level - starts over at 1 after each prestige
+  level: number;
+  total_xp: number;
+  xp_into_level: number;
+  // null at max Bond
+  xp_for_next_level: number | null;
+  prestige: number;
+  // Highest level ever reached - what skins check
+  best_level: number;
+};
+
+
+export type Trinket = {
+  id: string;
+  name: string;
+  flavor: string;
+  rarity: string;
+  rarity_name: string;
+  color: string;
+  width: number;
+  height: number;
+  palette: string[];
+  rows: string[];
+  ability: TrinketAbility | null;
+};
+
+export type TrinketAbility = {
+  name: string;
+  description: string;
+  effect: 'success' | 'loot_chance' | 'rarity_boost' | 'faster';
+  value: number;
+  // Ready to show: "+3%", "×1.2", "-25%"
+  value_label: string;
+  // Expedition kinds it works on; empty = every one
+  kinds: string[];
+};
+
+export type CarriedTrinket = {
+  companion_id: string;
+  trinket_id: string;
+  name: string;
+  rarity: string;
+  rarity_name: string;
+  color: string;
+  ability: TrinketAbility;
+};
+
+// Spot -> the trinket shown there (null = empty). "left" unlocks with prestige.
+export type TrinketDisplay = { right: Trinket | null; left: Trinket | null };
+export type DisplaySpot = keyof TrinketDisplay;
+
+export type CollectionTrinket = Trinket & {
+  // Where it drops, in words ("Dungeon expeditions")
+  sources: string[];
+  found: boolean;
+  count: number;
+  first_found: { at: string; finder: string; activity: string } | null;
+};
+
+export type CollectionResponse = {
+  rarities: { id: string; name: string; color: string }[];
+  trinkets: CollectionTrinket[];
+  found: number;
+  total: number;
+};
+
+export type CompanionVariant = {
+  id: string;
+  name: string;
+  bond_level: number;
+  unlocked: boolean;
+  // Original "#RRGGBBAA" -> replacement
+  colors: Record<string, string>;
+};
+
+export type CompanionData = {
+  id: string;
+  // The name you gave it, or its species if you haven't renamed it
+  name: string;
+  species: string;
+  unlock_level: number;
+  unlocked: boolean;
+  bond: Bond;
+  width: number;
+  height: number;
+  palette: string[];
+  frames: { name: string; rows: string[] }[];
+  variants: CompanionVariant[];
+  // Speech lines by event (shared pool + its own). Templates use {activity} / {goal}.
+  lines: Partial<Record<LineEvent, string[]>>;
+  look: string;
+  habitat: string | null;
+  traits: Trait[];
+  loves: string | null;
+  // Expedition home turf: Bond categories (bond.yaml ids), or 'any' for an all-rounder
+  specialty: string[] | 'any';
+  // When it's back from an expedition, or null if it's home. Away = can't equip.
+  away_until: string | null;
+  display: TrinketDisplay;
+  // 1, or 2 once prestiged
+  display_slots: number;
+  // Who it's been on expeditions with, closest first (the first is its best friend)
+  friends: CompanionFriend[];
+};
+
+// Two companions who've been on expeditions together. Nothing stored - it's counted
+// from collected expeditions.
+export type Friendship = {
+  companion_ids: string[];
+  trips: number;
+  // Tier name ("Squadmates"...), or null before the first tier
+  tier: string | null;
+  // 1 = the first tier, 0 = none yet; out of tier_count
+  tier_rank: number;
+  tier_count: number;
+  bonus: number;
+  next_tier: string | null;
+  next_at: number | null;
+};
+
+// A friendship seen from one companion: companion_id is the other one
+export type CompanionFriend = Friendship & { companion_id: string };
+
+// A rule a companion has: "when <hook>, if <conditions>, then <effect>". The server
+// works out what applies; the app shows them.
+export type Trait = {
+  id: string;
+  name: string;
+  description: string;
+  // When it acts: 'run' = Bond from runs (never player XP)
+  hook: 'run';
+  value_label: string;
+  // Unlocks at this Bond level (highest ever reached)...
+  min_bond: number;
+  // ...or after this many prestiges
+  prestige: number;
+  unlocked: boolean;
+};
+
+// A scene a companion can live in - see content/habitats/habitats.yaml.
+// Colors are #RRGGBB or #RRGGBBAA.
+export type Habitat = {
+  id: string;
+  name: string;
+  unlock_level: number;
+  unlocked: boolean;
+  sky: string[];
+  glow: string;
+  glow_secondary: string | null;
+  ground: string;
+  stars: string;
+  bright_stars: string;
+  star_opacity: number;
+  decor: ('skyline' | 'traveler' | 'motes')[];
+  decor_color: string | null;
+};
+
+export type LineEvent =
+  | 'completion'
+  | 'personal_best'
+  | 'solo_deathless'
+  | 'solo'
+  | 'deathless'
+  | 'run'
+  | 'perk'
+  | 'wish_ready'
+  | 'friend_away'
+  | 'idle'
+  | 'pet'
+  | 'asleep';
+
+export type CompanionSelection = { companion_id: string; variant_id: string };
+
+export type CompanionsResponse = {
+  level: number;
+  active: CompanionSelection | null;
+  companions: CompanionData[];
+  // Every habitat (default first), with whether your level has unlocked it
+  habitats: Habitat[];
+  max_name_length: number;
+};
+
+export type Bounty = {
+  id: string;
+  name: string;
+  description: string;
+  count: number;
+  progress: number;
+  bond_xp: number;
+  complete: boolean;
+  claimed: boolean;
+};
+
+export type BondLogEntry = {
+  instance_id: number;
+  period: string;
+  companion_id: string;
+  activity_name: string;
+  category_name: string;
+  base_xp: number;
+  // Every bonus/penalty applied, e.g. { label: 'Solo', factor: 1.5 }
+  modifiers: { label: string; factor: number }[];
+  xp: number;
+  // Stable keys for the same modifiers - match on these, not the labels
+  // ('perk' = one of the equipped companion's traits applied)
+  tags: ('solo' | 'deathless' | 'personal_best' | 'first_this_week' | 'joined_midway' | 'perk')[];
+};
+
+export type BountiesResponse = { week_start: string; week_end: string; bounties: Bounty[] };
+
+// Granting a wish makes the companion wish for something new, up to daily_limit a day
+export type WishPart = {
+  text: string;
+  highlight: boolean;
+};
+
+export type Wish = {
+  id: string;
+  // In the companion's voice, e.g. "I wish we could explore a lost sector!" - the whole
+  // line, plain (what the bubble says)
+  text: string;
+  // The same line split for the wish card: a small lead-in ("I wish we could"),
+  // then the rest with the key words highlighted. Missing from older servers.
+  lead?: string | null;
+  parts?: WishPart[];
+  count: number;
+  progress: number;
+  bond_xp: number;
+  complete: boolean;
+  // Only runs finished after this count toward it
+  made_at: string;
+};
+
+export type WishState = {
+  day_start: string;
+  day_end: string;
+  granted_today: number;
+  // Wishes per day (0 if the server has no wish pool configured)
+  daily_limit: number;
+  // null if there's no wish pool, or every wish for today is granted
+  wish: Wish | null;
+};
+
+export type WishGrantResponse = ClaimResponse & { next: WishState };
+
+export type ClaimResponse = {
+  companion_id: string;
+  bond_xp: number;
+  bond_before: Bond;
+  bond_after: Bond;
+};
+
+
+// One spot on today's board (refreshes at the daily reset)
+export type ExpeditionOffer = {
+  slot: number;
+  content_id: string;
+  activity: string;
+  location: string | null;
+  kind: string;
+  type_name: string;
+  // Most companions that can go
+  fireteam: number;
+  hours: number;
+  base_success: number;
+  bond_xp: number;
+  loot_chance: number;
+  specialists: string[];
+  sent: boolean;
+};
+
+// What an expedition brought home: the rarity (an engram's color) shows once they're
+// back; the trinket itself once the report is collected
+export type ExpeditionLoot = {
+  rarity: string;
+  rarity_name: string;
+  color: string;
+  // Companion name
+  finder: string;
+  trinket: Trinket | null;
+};
+
+export type Expedition = {
+  id: number;
+  content_id: string;
+  activity: string;
+  kind: string;
+  type_name: string;
+  companion_ids: string[];
+  sent_at: string;
+  // Sooner than base_returns_at by every run you've finished since they left
+  returns_at: string;
+  base_returns_at: string;
+  runs_counted: number;
+  chance: number;
+  status: 'away' | 'returned' | 'collected';
+  // Secret (null) until they're back
+  success: boolean | null;
+  bond_xp: number | null;
+  report: string[] | null;
+  // null until they're back, or if they found nothing
+  loot: ExpeditionLoot | null;
+};
+
+export type ExpeditionsResponse = {
+  day_start: string;
+  day_end: string;
+  offers: ExpeditionOffer[];
+  expeditions: Expedition[];
+  friendships: Friendship[];
+};
+
+// chance is null when this fireteam can't go - problem says why. friends: each
+// pair on the fireteam (their bonus is already in chance).
+export type ChancePart = {
+  kind: 'base' | 'fireteam' | 'bond' | 'specialty' | 'friends' | 'trinkets' | 'cap';
+  // Negative for "cap" (the total was over the cap)
+  amount: number;
+};
+
+export type ExpeditionPreview = {
+  chance: number | null;
+  problem: string | null;
+  // Where chance comes from; the amounts add up to it (missing from older servers)
+  breakdown?: ChancePart[];
+  friends: Friendship[];
+  // Trinkets the fireteam would bring (already in chance, hours and loot_chance)
+  trinkets?: CarriedTrinket[];
+  // The trip length and the chance of a trinket on success, after abilities;
+  // null if this fireteam can't go
+  hours?: number | null;
+  loot_chance?: number | null;
+};
+
+export type ExpeditionCollectResponse = {
+  expedition: Expedition;
+  bond_before: Record<string, Bond>;
+  bond_after: Record<string, Bond>;
+  friendship_ups: Friendship[];
+};
+
+export type Celebrations = {
+  completions: FeedItem[];
+  bounties_ready: { id: string; name: string; bond_xp: number }[];
+  bond_ups: {
+    companion_id: string;
+    companion_name: string;
+    from_level: number;
+    to_level: number;
+    variants_unlocked: { id: string; name: string }[];
+  }[];
+  level_up: { from_level: number; to_level: number } | null;
+  companions_unlocked: { id: string; name: string; unlock_level: number }[];
+  seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon }[];
+  week_start: string;
+};
+
+export type CelebrationsAck = {
+  goal_ids: string[];
+  level: number | null;
+  bond_levels: Record<string, number>;
+  bounty_ids: string[];
+  week_start: string;
+  seal_ids: string[];
+};
+
+
+const goalPath = (goalId: string) => `/api/goals/${encodeURIComponent(goalId)}/check`;
+
+export const api = {
+  health: () => request<HealthResponse>('/api/health'),
+  summary: () => request<Summary>('/api/summary'),
+  byKind: (kind: string) => request<Content[]>(`/api/content?kind=${encodeURIComponent(kind)}`),
+  dungeons: () => api.byKind('dungeon'),
+  campaigns: () => api.byKind('campaign'),
+  content: (id: string) => request<Content>(`/api/content/${encodeURIComponent(id)}`),
+  check: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'POST' }),
+  uncheck: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'DELETE' }),
+  sync: () => request<SyncResponse>('/api/sync', { method: 'POST' }, SYNC_TIMEOUT_MS),
+  companions: () => request<CompanionsResponse>('/api/companions'),
+  bounties: () => request<BountiesResponse>('/api/bounties'),
+  celebrations: () => request<Celebrations>('/api/celebrations'),
+  ackCelebrations: (body: CelebrationsAck) =>
+    request<{ ok: boolean }>('/api/celebrations/ack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  bondLog: (companionId: string) =>
+    request<BondLogEntry[]>(`/api/bond/log?companion_id=${encodeURIComponent(companionId)}&limit=15`),
+  // Every companion's recent runs, newest first - stable (no args) so it works
+  // with useApiData; the home screen filters to the active companion
+  recentRuns: () => request<BondLogEntry[]>('/api/bond/log?limit=25'),
+  claimBounty: (id: string) =>
+    request<ClaimResponse>(`/api/bounties/${encodeURIComponent(id)}/claim`, { method: 'POST' }),
+  wish: () => request<WishState>('/api/wish'),
+  grantWish: () => request<WishGrantResponse>('/api/wish/grant', { method: 'POST' }),
+  setHabitat: (companionId: string, habitatId: string) =>
+    request<{ companion_id: string; habitat_id: string }>(
+      `/api/companions/${encodeURIComponent(companionId)}/habitat`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ habitat_id: habitatId }),
+      },
+    ),
+  // Leave out variant_id to put the companion back in its last chosen look
+  setActiveCompanion: (selection: { companion_id: string; variant_id?: string }) =>
+    request<{ active: CompanionSelection }>('/api/companions/active', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(selection),
+    }),
+  expeditions: () => request<ExpeditionsResponse>('/api/expeditions'),
+  trinkets: () => request<CollectionResponse>('/api/trinkets'),
+  triumphs: () => request<TriumphsResponse>('/api/triumphs'),
+  // null takes the title off
+  setTitle: (sealId: string | null) =>
+    request<TitleInfo | null>('/api/triumphs/title', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seal_id: sealId }),
+    }),
+  setDisplay: (companionId: string, spots: { right: string | null; left: string | null }) =>
+    request<{ companion_id: string; display: TrinketDisplay }>(
+      `/api/companions/${encodeURIComponent(companionId)}/display`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(spots),
+      },
+    ),
+  // null (or blank) goes back to its species name
+  renameCompanion: (companionId: string, name: string | null) =>
+    request<{ companion_id: string; name: string; species: string }>(
+      `/api/companions/${encodeURIComponent(companionId)}/name`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      },
+    ),
+  prestige: (companionId: string) =>
+    request<{ companion_id: string; bond_before: Bond; bond_after: Bond }>(
+      `/api/companions/${encodeURIComponent(companionId)}/prestige`,
+      { method: 'POST' },
+    ),
+  previewExpedition: (slot: number, companionIds: string[]) =>
+    request<ExpeditionPreview>(`/api/expeditions/${slot}/preview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ companion_ids: companionIds }),
+    }),
+  sendExpedition: (slot: number, companionIds: string[]) =>
+    request<Expedition>(`/api/expeditions/${slot}/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ companion_ids: companionIds }),
+    }),
+  collectExpedition: (id: number) =>
+    request<ExpeditionCollectResponse>(`/api/expeditions/${id}/collect`, { method: 'POST' }),
+  markSeen: (goalIds: string[]) =>
+    request<{ marked: number }>('/api/completions/seen', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ goal_ids: goalIds }),
+    }),
+};

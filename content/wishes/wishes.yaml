@@ -1,0 +1,76 @@
+# Companion wishes. Your companion always has one wish; grant it (do the thing,
+# then tap Grant) for a little Bond, and it immediately wishes for something new -
+# up to `daily_limit` wishes a day, after which it's content until the daily
+# reset (17:00 UTC). The app draws the day's wishes as a left-to-right
+# constellation with one star per wish.
+#
+# Each wish in the chain is picked at random from this pool (never the same one
+# twice in a row). Only runs finished AFTER the wish was made count toward it.
+#
+# Fields (same matching rules as bounties/bounties.yaml):
+#   text       in the companion's voice - shown on the wish card and in its bubble.
+#              Markup for the card: text before `|` is a small lead-in, and
+#              [brackets] highlight what the wish asks for. The bubble shows it
+#              plain. A bad `|` or bracket fails the load.
+#   count      runs needed (default 1)
+#   bond_xp    Bond for the companion equipped when you grant it
+#   deathless  the run also needs 0 deaths
+#   match      modes: [82 = dungeon, 87 = lost sector] and/or catalog: [{kind, variant}]
+#
+# PRICING (docs/other/balance.md): a wish pays the base_xp (bond/bond.yaml) of the
+# run it asks for, so granting it doubles that run's base Bond. x1.25 if it needs
+# deathless, x count, rounded to 5.
+
+daily_limit: 7
+
+wishes:
+  - id: any-lost-sector
+    text: "I wish we could | explore a [lost sector]!"
+    bond_xp: 20
+    match: { modes: [87] }
+
+  - id: master-lost-sector
+    text: "I wish we could | brave a [Master lost sector]."
+    bond_xp: 30
+    match: { catalog: [{ kind: lost_sector, variant: master }] }
+
+  - id: deathless-lost-sector
+    text: "I wish we could | clear a [lost sector] [without a scratch]."
+    bond_xp: 25
+    deathless: true
+    match: { modes: [87] }
+
+  - id: campaign-mission
+    text: "I wish we could | replay a [story mission]. I love the lore!"
+    bond_xp: 40
+    match: { catalog: [{ kind: mission }] }
+
+  - id: legendary-mission
+    text: "I wish we could | take on a [Legendary mission]!"
+    bond_xp: 60
+    match: { catalog: [{ kind: mission, variant: legendary }] }
+
+  - id: exotic-mission
+    text: "I wish we could | go on an [exotic mission]. Shiny things!"
+    bond_xp: 80
+    match: { catalog: [{ kind: exotic_mission }] }
+
+  - id: solo-op
+    text: "I wish we could | run a [Solo Op] together."
+    bond_xp: 30
+    match: { catalog: [{ kind: solo_op }] }
+
+  - id: dungeon-run
+    text: "I wish we could | go somewhere deep and dark... a [dungeon]?"
+    bond_xp: 150
+    # Older dungeon runs were tagged "story", so catalog dungeons match too
+    match: { modes: [82], catalog: [{ kind: dungeon }] }
+
+  - id: deathless-anything
+    text: "I wish we could | finish something [without dying once]."
+    # Mixed content: priced at a ~40 base_xp run, x1.25 for deathless
+    bond_xp: 50
+    deathless: true
+    match:
+      modes: [82, 87]
+      catalog: [{ kind: mission }, { kind: exotic_mission }, { kind: solo_op }]

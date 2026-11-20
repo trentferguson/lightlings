@@ -1,0 +1,60 @@
+# Habitats: where a companion lives on the Home screen (and in its Customize
+# preview). Each companion remembers its own; they unlock by PLAYER level.
+#
+# The first habitat with unlock_level 1 is the default everyone starts in.
+# Restart the backend after editing (the server log lists what loaded).
+#
+# Fields:
+#   id, name          id is what's saved; name is shown in the app
+#   unlock_level      player level needed (default 1)
+#   sky               gradient colors, top -> bottom. End close to the card color
+#                     (#191C2B) so the scene fades into the card underneath.
+#   glow              light pooled behind the companion
+#   glow_secondary    optional tint at the glow's edge
+#   ground            the soft pool of light under its feet
+#   stars             star color; bright_stars for the few bigger ones
+#   star_opacity      0-1 (default 0.55) - dusk skies want fainter stars
+#   decor             extra scenery the app knows how to draw:
+#                       skyline   a pixel city silhouette along the bottom, lit windows
+#                       traveler  the Traveler hanging in the sky
+#                       motes     glowing motes drifting upward
+#   decor_color       color for the skyline / motes
+#
+# Colors are #RRGGBB (or #RRGGBBAA).
+
+habitats:
+  - id: night-sky
+    name: Night Sky
+    unlock_level: 1
+    sky: ["#1C2245", "#1B2040", "#1A1D33", "#191C2B"]
+    glow: "#82DBFF"
+    glow_secondary: "#D59DFF"
+    ground: "#82DBFF"
+
+  - id: tower-sunset
+    name: Tower at Sunset
+    unlock_level: 5
+    # Dusk purple fading to a warm horizon; the skyline's dark base meets the card
+    sky: ["#231B44", "#4A2B5C", "#9B4B60", "#E2875E"]
+    glow: "#FFB86B"
+    glow_secondary: "#FF8FB1"
+    ground: "#FFC98A"
+    stars: "#FFE1C8"
+    bright_stars: "#FFF4E0"
+    star_opacity: 0.3
+    decor: [traveler, skyline]
+    decor_color: "#191C2B"
+
+  - id: dreaming-city
+    name: Dreaming City
+    unlock_level: 15
+    # Violet twilight with teal light and drifting motes
+    sky: ["#170E33", "#2A1652", "#2B2160", "#191C2B"]
+    glow: "#B98CFF"
+    glow_secondary: "#5FE3D0"
+    ground: "#9FF5E6"
+    stars: "#E9DDFF"
+    bright_stars: "#9FF5E6"
+    star_opacity: 0.7
+    decor: [motes]
+    decor_color: "#C9A6FF"

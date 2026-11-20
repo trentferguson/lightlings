@@ -1,0 +1,53 @@
+# Distortions (Monument of Triumph). One goal per triumph in the 'Worlds: Distortions'
+# category; 'Rendezvous: Europa' (talk to an NPC) is left out.
+
+# XP follows the tier ladder in docs/other/balance.md: a short event chain is small
+# content plus one step (25).
+variants:
+  complete: { xp: 25 }
+
+distortions:
+  - id: dist-distortion-denier
+    name: "Distortion Denier"
+    goals:
+      complete: { record: 113009888 }  # Complete Expunging, Stitching, and Cleansing events on distorted desti
+  - id: dist-too-big-for-your-breaches
+    name: "Too Big for Your Breaches"
+    goals:
+      complete: { record: 2510627428 }  # Complete Distortion Breaches following public events on Distorted Dest
+  - id: dist-cache-chaser
+    name: "Cache Chaser"
+    goals:
+      complete: { record: 702238896 }  # Open Strange Caches on Distorted Destinations.
+  - id: dist-master-of-strange-matter
+    name: "Master of Strange Matter"
+    goals:
+      complete: { record: 3023936842 }  # Collect Strange Matter while under the influence of Strange Multiplier
+  - id: dist-cosmodrome-case-file-collector
+    name: "Cosmodrome Case File Collector"
+    goals:
+      complete: { record: 1322730285 }  # Collect Case Files scattered around the Cosmodrome.
+  - id: dist-edz-case-file-collector
+    name: "EDZ Case File Collector"
+    goals:
+      complete: { record: 1586609795 }  # Collect Case Files scattered around the EDZ.
+  - id: dist-nessus-case-file-collector
+    name: "Nessus Case File Collector"
+    goals:
+      complete: { record: 3766118481 }  # Collect Case Files scattered around Nessus.
+  - id: dist-europa-case-file-collector
+    name: "Europa Case File Collector"
+    goals:
+      complete: { record: 3570353290 }  # Collect Case Files scattered around Europa.
+  - id: dist-luna-case-file-collector
+    name: "Luna Case File Collector"
+    goals:
+      complete: { record: 2163285246 }  # Collect Case Files scattered around the Moon.
+  - id: dist-dreaming-city-case-file-collector
+    name: "Dreaming City Case File Collector"
+    goals:
+      complete: { record: 110627907 }  # Collect Case Files scattered around the Dreaming City.
+  - id: dist-throneworld-case-file-collector
+    name: "Throneworld Case File Collector"
+    goals:
+      complete: { record: 429030658 }  # Collect Case Files scattered around Throneworld.

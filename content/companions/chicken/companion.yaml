@@ -1,0 +1,103 @@
+# Chicken - the starter companion.
+#
+# sheet.png is a horizontal strip of frames, each frame_size pixels, in the
+# order listed under `frames`. Repeat a name for multi-frame animations.
+#   idle  - looped (required)
+#   blink - flashed every few seconds (optional)
+#   hop   - shown during celebrations (optional)
+
+name: Chicken
+unlock_level: 1
+frame_size: [64, 64]
+frames: [idle, idle, blink, hop]
+
+# Color variants: map original colors (from sheet.png) to new ones. Map all three
+# shades of a color (top / left / right faces) so the 3D shading survives.
+variants:
+  - id: golden
+    name: Golden
+    bond_level: 3
+    colors:
+      "#FFFFFF": "#FFE9A8"   # feathers
+      "#E8E2D5": "#F2CF72"
+      "#C9C0AE": "#D4A743"
+      "#E4D6BC": "#F2D27E"   # wing
+      "#C7B593": "#D9AD52"
+      "#A38F6C": "#B3832F"
+      "#F4EFE6": "#FBDF95"   # tail
+      "#D9D0BF": "#E6C063"
+      "#B8AD97": "#C59A3E"
+      "#B9AF9E": "#C9A050"   # closed eyelid
+  - id: void
+    name: Void
+    bond_level: 6
+    colors:
+      "#FFFFFF": "#5B5566"   # feathers
+      "#E8E2D5": "#47424F"
+      "#C9C0AE": "#36323D"
+      "#E4D6BC": "#4C4757"   # wing
+      "#C7B593": "#3A3643"
+      "#A38F6C": "#2A2731"
+      "#F4EFE6": "#55505F"   # tail
+      "#D9D0BF": "#433E4B"
+      "#B8AD97": "#322E39"
+      "#B9AF9E": "#4A4553"   # closed eyelid
+      "#F0574A": "#B48CFF"   # comb + wattle
+      "#D23F33": "#8F63E8"
+      "#A82E25": "#6A43B8"
+
+# The starter is the one all-rounder: it counts as a specialist on every expedition
+specialty: any
+
+# Traits: its rules (see docs/guides/companions.md). The first is its signature.
+# Only the strongest trait that fits applies to a run.
+traits:
+  # Stacks with the deathless bonus: 1.25 x 1.2 = 1.5x for a deathless run
+  - id: plays-it-safe
+    name: Plays it safe
+    description: Extra Bond from deathless runs
+    loves: Deathless runs
+    hook: run
+    when: { deathless: true }
+    effect: { bond_multiplier: 1.2 }
+
+  # From the run's PGCR; needs 20+ kills. A casual run is ~10-15% melee.
+  - id: peck
+    name: Peck
+    description: Extra Bond when a quarter of your kills are melee kills
+    min_bond: 5
+    hook: run
+    when: { melee_share: 0.25 }
+    effect: { bond_multiplier: 1.2 }
+
+  - id: mother-hen
+    name: Mother hen
+    description: Extra Bond when you clear something you wiped on
+    min_bond: 10
+    hook: run
+    when: { after_wipe: true }
+    effect: { bond_multiplier: 1.25 }
+
+# Personality: goofy, enthusiastic, very much a chicken. Mixed in with the shared
+# lines in ../lines.yaml - see that file for the events and {placeholders}.
+lines:
+  perk:
+    - "Not a single feather lost in {activity}! Safety first. BAWK."
+    - "Zero deaths in {activity}. This chicken approves."
+  completion:
+    - "BAWK! {goal} on {activity}! BAWK!"
+  personal_best:
+    - "I flapped the whole way and STILL kept up. New best on {activity}!"
+  solo:
+    - "Me and you in {activity}! Peck peck."
+  run:
+    - "{activity} was okay but did you see any seeds?"
+  idle:
+    - "I laid a Glimmer. Just kidding. Unless...?"
+    - "Bawk."
+    - "Why did the Guardian cross the road? To get to the other lost sector."
+  pet:
+    - "*happy clucking*"
+    - "Bawk bawk!"
+  asleep:
+    - "Zzz... the eggs... protect the eggs..."

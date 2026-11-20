@@ -1,0 +1,542 @@
+import logging
+import random
+from datetime import datetime, timedelta
+from itertools import count
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from lightlings.core import trinkets
+from lightlings.core.bond import bond_xp_by_companion, bonds, load_bond_rules
+from lightlings.core.companions import get_companions
+from lightlings.core.db import (
+    ActivityRun,
+    Expedition,
+    ManualCheck,
+    session_scope,
+    utcnow,
+)
+from lightlings.core.expeditions import (
+    Boosts,
+    ExpeditionError,
+    FriendshipDef,
+    ReportDef,
+    away_until,
+    board,
+    collect,
+    combine,
+    expedition_view,
+    expeditions_view,
+    friend_tier,
+    friends_of,
+    friendship_ups,
+    get_expedition_rules,
+    has_specialty,
+    load_expeditions,
+    loot_chance,
+    pair_of,
+    preview,
+    preview_breakdown,
+    preview_friends,
+    preview_trinkets,
+    reopen_board,
+    send,
+    shared_trips,
+)
+from lightlings.core.matcher import run_matcher
+from lightlings.core.trinkets import (
+    AbilityDef,
+    collection_view,
+    found_trinkets,
+    load_trinkets,
+    set_display,
+    trinket_by_id,
+    trinket_view,
+)
+from lightlings.core.wishes import day_start
+
+from .conftest import REPO_CONTENT_DIR, link_account, load_shipped_content, unlock_everyone
+
+# Thursday evening, after the 17:00 UTC daily reset
+NOW = datetime(2026, 11, 12, 20, 0)
+TODAY = day_start(NOW)
+EARLIER = NOW - timedelta(days=3)
+
+
+def complete(*goal_ids, when=EARLIER):
+    with session_scope() as db:
+        for goal_id in goal_ids:
+            db.add(ManualCheck(goal_id=goal_id, checked_at=when))
+    run_matcher()
+
+
+@pytest.fixture(autouse=True)
+def rules():
+    load_shipped_content()
+    link_account(tracking_started_at=EARLIER - timedelta(days=30))
+    # Chicken is equipped (first by unlock order); Crow and Engram are on the bench
+    complete("duality:clear", "ls-perdition:expert", "ls-the-conflux:expert",
+             "wq-the-arrival:normal")
+    yield
+    # Tests tweak the loaded rules - put the shipped ones back
+    load_expeditions(REPO_CONTENT_DIR / "expeditions" / "expeditions.yaml")
+    load_trinkets(REPO_CONTENT_DIR / "trinkets")
+
+
+def offers(day=TODAY):
+    with session_scope() as db:
+        return board(db, day)
+
+
+def slot_of(kind):
+    return next(o.slot for o in offers() if o.type.kind == kind)
+
+
+def send_team(kind, *companion_ids, now=NOW):
+    with session_scope() as db:
+        return send(db, slot_of(kind), list(companion_ids), now)
+
+
+def companion(companion_id):
+    return next(c for c in get_companions() if c.id == companion_id)
+
+
+def lost_sector_run(instance_id, when):
+    with session_scope() as db:
+        db.add(ActivityRun(
+            instance_id=instance_id, character_id=1, activity_hash=1, mode=87,
+            period=when, completed=True, deaths=0, start_seconds=0,
+            time_played_seconds=600, player_count=1,
+        ))
+
+
+_slots = count(10)
+
+
+def past_trip(*companion_ids, days_ago=1, success=True, collected=True, now=NOW):
+    # An expedition from before today, already home
+    back = now - timedelta(days=days_ago)
+    with session_scope() as db:
+        db.add(Expedition(
+            day_start=day_start(back), slot=next(_slots), content_id="duality", kind="dungeon",
+            companion_ids=list(companion_ids), sent_at=back - timedelta(hours=12),
+            base_returns_at=back, chance=0.5, success=success, bond_xp=10, report=["."],
+            loot=None, collected_at=back if collected else None,
+        ))
+
+
+def own(trinket_id):
+    # A collected expedition that found it, with nobody on it
+    day = datetime(2001, 1, 1) + timedelta(days=next(_slots))
+    with session_scope() as db:
+        db.add(Expedition(
+            day_start=day, slot=0, content_id="duality", kind="dungeon", companion_ids=[],
+            sent_at=day, base_returns_at=day, chance=1, success=True, bond_xp=0, report=[],
+            collected_at=day, loot={"trinket_id": trinket_id, "rarity": "rare",
+                                    "finder": "engram"},
+        ))
+
+
+def show(companion_id, trinket_id):
+    with session_scope() as db:
+        owned = set(found_trinkets(db))
+        bond = bonds(db)[companion_id]
+    set_display(companion_id, {"right": trinket_id}, bond, owned)
+
+
+def force_loot(kind, chance=1.0):
+    # Same drop chance whether they clear it or wipe, so the success roll can't matter
+    rules = get_expedition_rules()
+    rules.loot.failure_chance = 1
+    next(t for t in rules.types if t.kind == kind).rewards.loot.chance = chance
+
+
+def test_board_offers_completed_content_and_stays_put_all_day():
+    first = offers()
+    # Round-robin over kinds: two lost sectors are cleared, but the dungeon and the mission
+    # come before doubling up
+    assert {o.type.kind for o in first} == {"dungeon", "lost_sector", "mission"}
+    assert all(o.content_id in {"duality", "ls-perdition", "ls-the-conflux", "wq-the-arrival"}
+               for o in first)
+
+    complete("prophecy:clear", when=NOW)  # after today's reset - joins tomorrow's board
+    assert offers() == first
+    get_expedition_rules().board_size = 10
+    assert "prophecy" not in {o.content_id for o in offers()}
+    assert "prophecy" in {o.content_id for o in offers(TODAY + timedelta(days=1))}
+
+
+def test_success_chance_adds_up_piece_by_piece(monkeypatch):
+    types = {t.kind: t for t in get_expedition_rules().types}
+    assert has_specialty(companion("crow"), types["dungeon"])
+    assert not has_specialty(companion("crow"), types["lost_sector"])
+    assert has_specialty(companion("engram"), types["lost_sector"])
+    assert has_specialty(companion("chicken"), types["mission"])  # specialty: any
+
+    def breakdown(kind, team):
+        with session_scope() as db:
+            slot = slot_of(kind)
+            parts = {p["kind"]: p["amount"] for p in preview_breakdown(db, slot, team, NOW)}
+            return parts, preview(db, slot, team, NOW)
+
+    # Dungeon: 0.50 base + 0.15 for a second companion + 0.10 Crow's specialty. Zero
+    # pieces (Bond 1, no friends or trinkets) are left out.
+    parts, chance = breakdown("dungeon", ["crow", "engram"])
+    assert parts == pytest.approx({"base": 0.50, "fireteam": 0.15, "specialty": 0.10})
+    assert chance == pytest.approx(0.75) == pytest.approx(sum(parts.values()))
+    assert breakdown("lost_sector", ["engram"])[1] == pytest.approx(0.90)
+
+    monkeypatch.setattr(get_expedition_rules().success, "cap", 0.70)
+    parts, chance = breakdown("dungeon", ["crow", "engram"])
+    assert chance == pytest.approx(0.70)
+    assert parts["cap"] == pytest.approx(-0.05)
+    assert sum(parts.values()) == pytest.approx(chance)
+
+
+def test_bad_fireteams_are_refused():
+    cases = [
+        ("dungeon", [], "at least one"),
+        ("dungeon", ["crow", "crow"], "only go once"),
+        ("lost_sector", ["crow", "engram"], "fits 1 at most"),
+        ("dungeon", ["chicken"], "is with you"),
+        ("dungeon", ["frog"], "Unknown companion"),
+    ]
+    for kind, team, problem in cases:
+        with session_scope() as db, pytest.raises(ExpeditionError, match=problem):
+            preview(db, slot_of(kind), team, NOW)
+    companion("crow").unlock_level = 99
+    with session_scope() as db, pytest.raises(ExpeditionError, match="isn't unlocked"):
+        preview(db, slot_of("dungeon"), ["crow"], NOW)
+
+
+def test_send_rolls_the_outcome_and_keeps_it_secret_until_they_are_back():
+    expedition = send_team("lost_sector", "engram")
+    assert expedition.base_returns_at == NOW + timedelta(hours=4)
+    assert expedition.chance == pytest.approx(0.90)
+    assert expedition.bond_xp in (80, 32)  # full, or 40% on a failure
+    assert expedition.report[0].startswith("Engram")
+    with session_scope() as db:
+        assert away_until(db, NOW) == {"engram": NOW + timedelta(hours=4)}
+        assert away_until(db, NOW + timedelta(hours=5)) == {}
+        [away] = expeditions_view(db, NOW)["expeditions"]
+        [back] = expeditions_view(db, NOW + timedelta(hours=4))["expeditions"]
+        assert next(o for o in expeditions_view(db, NOW)["offers"] if o["sent"])["kind"] == (
+            "lost_sector")
+    assert away["status"] == "away" and away["report"] is None and away["success"] is None
+    assert back["status"] == "returned" and back["report"] and back["success"] is not None
+
+    with pytest.raises(ExpeditionError, match="already been sent"):
+        send_team("lost_sector", "crow")
+    with pytest.raises(ExpeditionError, match="already on an expedition"):
+        send_team("dungeon", "engram")
+
+    # A wipe still pays a share
+    get_expedition_rules().types[-1].base_success = 0.0001
+    wipe = send_team("dungeon", "crow")
+    assert not wipe.success and wipe.bond_xp == round(240 * 0.4)
+
+
+def test_runs_since_they_left_bring_them_home_sooner_up_to_half():
+    lost_sector_run(0, NOW - timedelta(hours=1))  # before they left: doesn't count
+    send_team("dungeon", "crow")  # 12 hours
+    lost_sector_run(1, NOW + timedelta(hours=1))
+    lost_sector_run(2, NOW + timedelta(hours=2))
+    with session_scope() as db:
+        [view] = expeditions_view(db, NOW + timedelta(hours=3))["expeditions"]
+    assert view["runs_counted"] == 2
+    assert view["returns_at"] == NOW + timedelta(hours=12, minutes=-40)
+
+    for i in range(3, 40):  # an all-nighter can't bring them back instantly
+        lost_sector_run(i, NOW + timedelta(hours=2, minutes=i))
+    with session_scope() as db:
+        assert away_until(db, NOW + timedelta(hours=5))["crow"] == NOW + timedelta(hours=6)
+
+
+def test_collect_pays_every_companion_once_they_are_back():
+    expedition = send_team("dungeon", "crow", "engram")
+    with session_scope() as db:
+        with pytest.raises(ExpeditionError, match="not back yet"):
+            collect(db, expedition.id, NOW + timedelta(hours=1))
+        assert bond_xp_by_companion(db).get("crow", 0) == 0
+        collect(db, expedition.id, NOW + timedelta(hours=12))
+    with session_scope() as db:
+        totals = bond_xp_by_companion(db)
+        assert totals["crow"] == totals["engram"] == expedition.bond_xp
+        with pytest.raises(ExpeditionError, match="Already collected"):
+            collect(db, expedition.id, NOW + timedelta(hours=13))
+        assert expeditions_view(db, NOW + timedelta(hours=13))["expeditions"] == []
+
+
+def test_testing_helpers_instant_returns_and_reopening_the_board(monkeypatch):
+    from lightlings.core import expeditions
+    from lightlings.core.config import AppConfig
+
+    monkeypatch.setattr(expeditions, "load_config", lambda: AppConfig(instant_expeditions=True))
+    first = send_team("dungeon", "crow")
+    # Backdated, not shortened: the trip still lasted its full 12 hours
+    assert first.base_returns_at - first.sent_at == timedelta(hours=12)
+    with session_scope() as db:
+        assert away_until(db, NOW) == {}
+        assert expeditions_view(db, NOW)["expeditions"][0]["status"] == "returned"
+        assert reopen_board(db, NOW) == 1
+    # The same offer can go again, and the first trip is still on record
+    second = send_team("dungeon", "engram")
+    with session_scope() as db:
+        assert reopen_board(db, NOW) == 1  # lands two days back - one is taken
+        days = sorted(e.day_start for e in db.query(Expedition))
+    assert days == [TODAY - timedelta(days=2), TODAY - timedelta(days=1)]
+    assert first.id != second.id
+
+
+def test_rules_are_checked_on_load(tmp_path, caplog):
+    with pytest.raises(ValidationError, match="activty"):
+        ReportDef(start=["{fireteam} went to {activty}"], success=["ok"], failure=["no"])
+    categories = {c.id for c in load_bond_rules(REPO_CONTENT_DIR / "bond" / "bond.yaml").categories}
+    assert all(t.categories and set(t.categories) <= categories
+               for t in get_expedition_rules().types)
+
+    with pytest.raises(ValidationError, match="must go up"):
+        FriendshipDef.model_validate({"tiers": [{"at": 5, "name": "A"}, {"at": 3, "name": "B"}]})
+    with pytest.raises(ValidationError, match="can use"):
+        FriendshipDef.model_validate({"tiers": [{"at": 1, "name": "A", "lines": ["{c} hi"]}]})
+    with pytest.raises(ValidationError, match="exactly two"):
+        FriendshipDef.model_validate({"pairs": [{"companions": ["crow"], "lines": []}]})
+
+    with pytest.raises(ValueError, match="unknown effect 'luck'"):
+        AbilityDef(name="x", description="x", effect={"luck": 0.1})
+    with pytest.raises(ValueError, match="above 1"):
+        AbilityDef(name="x", description="x", effect={"loot_chance": 0.5})
+    # Broken trinkets (missing sprite, unknown rarity, an ability below ability_rarity)
+    # are skipped with a log line rather than failing the load
+    (tmp_path / "trinkets.yaml").write_text(
+        "rarities:\n"
+        "  common: { name: Common, color: '#FFFFFF', weight: 1 }\n"
+        "  rare: { name: Rare, color: '#0000FF', weight: 1 }\n"
+        "ability_rarity: rare\n"
+        "trinkets:\n"
+        "  - { id: nope, name: Nope, rarity: common, flavor: x }\n"
+        "  - { id: odd, name: Odd, rarity: mythic, flavor: x }\n"
+        "  - id: pebble\n"
+        "    name: Pebble\n"
+        "    rarity: common\n"
+        "    flavor: x\n"
+        "    ability: { name: Rock, description: x, effect: { success: 0.02 } }\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.ERROR):
+        assert load_trinkets(tmp_path) == []
+    assert "only rare trinkets and up" in caplog.text
+
+
+def test_shipped_trinkets_and_how_they_roll():
+    loaded = {t.id: t for t in trinkets.get_trinkets()}
+    assert set(loaded) == {"tower-token", "ghostlight-lantern", "paracausal-shard"}
+    shard = loaded["paracausal-shard"]
+    assert len(shard.rows) == shard.height and len(shard.rows[0]) == shard.width
+    assert list(trinkets.get_rarities())[-1] == "exotic"
+    assert trinket_by_id("tower-token").ability is None
+    lantern = trinket_view(trinket_by_id("ghostlight-lantern"))["ability"]
+    assert (lantern["effect"], lantern["value_label"], lantern["kinds"]) == ("success", "+3%", [])
+    assert trinket_view(shard)["ability"]["value_label"] == "-25%"
+
+    # Lost sectors can't drop the dungeon-only shard, so an exotic roll steps down to the
+    # rare lantern; in a dungeon a huge top-tier bonus always lands the shard
+    rng = random.Random(1)
+    drops = {trinkets.roll(rng, kind="lost_sector", content_id="ls-perdition",
+                           top_tier_bonus=1e9).id for _ in range(50)}
+    assert drops == {"ghostlight-lantern"}
+    assert trinkets.roll(rng, kind="dungeon", content_id="duality",
+                         top_tier_bonus=1e9).id == "paracausal-shard"
+
+
+def test_loot_is_rolled_at_send_and_revealed_in_stages():
+    force_loot("lost_sector")
+    with session_scope() as db:
+        expedition = send(db, slot_of("lost_sector"), ["engram"], NOW)
+        assert expedition.loot["finder"] == "engram"
+        assert expedition.loot["trinket_id"] in {"tower-token", "ghostlight-lantern"}
+        assert "Engram" in expedition.report[-1]  # the "found" line
+        assert found_trinkets(db) == {}  # still out
+        expedition_id = expedition.id
+
+    later = NOW + timedelta(hours=4)
+    with session_scope() as db:
+        [away] = expeditions_view(db, NOW)["expeditions"]
+        [back] = expeditions_view(db, later)["expeditions"]
+    assert away["loot"] is None
+    # Back: the engram's rarity and who found it, but not what it is
+    assert back["loot"]["rarity"] == expedition.loot["rarity"]
+    assert back["loot"]["finder"] == "Engram" and back["loot"]["trinket"] is None
+
+    with session_scope() as db:
+        collected = collect(db, expedition_id, later)
+        assert expedition_view(db, collected, [], later)["loot"]["trinket"]["id"] == (
+            expedition.loot["trinket_id"])
+        view = collection_view(db, {"dungeon": "Dungeon"})
+    assert (view["found"], view["total"]) == (1, 3)
+    assert next(t for t in view["trinkets"] if t["found"])["first_found"]["finder"] == "Engram"
+    shard = next(t for t in view["trinkets"] if t["id"] == "paracausal-shard")
+    assert shard["sources"] == ["Dungeon expeditions"] and not shard["found"]
+
+    force_loot("mission", chance=0)
+    with session_scope() as db:
+        assert send(db, slot_of("mission"), ["crow"], NOW).loot is None
+
+
+def test_a_displayed_trinket_helps_its_own_fireteam():
+    with session_scope() as db:
+        crow_alone = preview(db, slot_of("dungeon"), ["crow"], NOW)
+        engram_alone = preview(db, slot_of("dungeon"), ["engram"], NOW)
+    own("ghostlight-lantern")
+    show("crow", "ghostlight-lantern")
+    with session_scope() as db:
+        assert preview(db, slot_of("dungeon"), ["crow"], NOW) == pytest.approx(crow_alone + 0.03)
+        assert preview(db, slot_of("dungeon"), ["engram"], NOW) == pytest.approx(engram_alone)
+        [carried] = preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)["trinkets"]
+    assert (carried["companion_id"], carried["trinket_id"]) == ("crow", "ghostlight-lantern")
+    # Two companions showing the same trinket: it only works once
+    show("engram", "ghostlight-lantern")
+    with session_scope() as db:
+        both = preview_trinkets(db, slot_of("dungeon"), ["crow", "engram"], NOW)
+    assert len(both["trinkets"]) == 1
+
+    own("paracausal-shard")
+    show("crow", "paracausal-shard")
+    shard = trinket_by_id("paracausal-shard")
+    shard.ability.kinds = ["lost_sector"]
+    with session_scope() as db:
+        view = preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)
+    assert (view["trinkets"], view["hours"]) == ([], 12)  # only works on its kinds
+    shard.ability.kinds = []
+    with session_scope() as db:
+        assert preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)["hours"] == 9  # 12 x 0.75
+        expedition = send(db, slot_of("dungeon"), ["crow"], NOW)
+    assert expedition.base_returns_at - expedition.sent_at == timedelta(hours=9)
+    assert any("Paracausal Shard" in line for line in expedition.report)
+
+
+def test_abilities_combine():
+    def carried(**effect):
+        ability = AbilityDef(name="x", description="x", effect=effect)
+        return SimpleNamespace(trinket=SimpleNamespace(ability=ability))
+
+    boosts = combine([carried(success=0.03), carried(success=0.05), carried(faster=0.25),
+                      carried(faster=0.25), carried(loot_chance=1.2), carried(rarity_boost=0.3)])
+    assert boosts == Boosts(success=0.08, loot_chance=1.2, rarity_boost=0.3, time=0.5625)
+    lost_sector = get_expedition_rules().type_for("lost_sector")
+    # 0.35 x 1.2, and never above certain
+    assert loot_chance(lost_sector, boosts) == pytest.approx(0.42)
+    assert loot_chance(lost_sector, Boosts(loot_chance=5)) == 1
+
+
+def test_friendship_counts_shared_trips_and_raises_the_odds():
+    with session_scope() as db:
+        strangers = preview(db, slot_of("dungeon"), ["crow", "engram"], NOW)
+    past_trip("crow", "engram")
+    past_trip("engram", "crow", success=False)  # order doesn't matter, wipes count
+    past_trip("crow", "engram", "chicken")      # three pairs from one trip
+    past_trip("crow", "engram", collected=False)  # not read yet - doesn't count
+    with session_scope() as db:
+        trips = shared_trips(db, NOW)
+        assert preview(db, slot_of("dungeon"), ["crow", "engram"], NOW) == pytest.approx(
+            strangers + 0.02)
+        [pair] = preview_friends(db, ["crow", "engram"], NOW)
+        listed = expeditions_view(db, NOW)["friendships"]
+    assert trips[pair_of("crow", "engram")] == 3
+    assert trips[pair_of("chicken", "crow")] == trips[pair_of("chicken", "engram")] == 1
+    assert pair == {
+        "companion_ids": ["crow", "engram"], "trips": 3, "tier": "Squadmates",
+        "tier_rank": 1, "tier_count": 3, "bonus": 0.02, "next_tier": "Friends", "next_at": 8,
+    }
+    assert listed[0]["companion_ids"] == ["crow", "engram"]  # closest first
+    best, second = friends_of("crow", trips)
+    assert (best["companion_id"], best["trips"], second["companion_id"]) == ("engram", 3, "chicken")
+    assert friends_of("engram", trips)[0]["companion_id"] == "crow"
+    assert [friend_tier(n) and friend_tier(n).name for n in (2, 3, 14, 40)] == [
+        None, "Squadmates", "Friends", "Inseparable"]
+
+
+def test_friendship_lines_in_reports(monkeypatch):
+    friendship = get_expedition_rules().friendship
+    every_friend_line = {line for t in friendship.tiers for line in t.lines} | {
+        line for p in friendship.pairs for line in p.lines}
+    strangers = send_team("dungeon", "crow", "engram")
+    assert not every_friend_line & set(strangers.report)
+    assert not any("{" in line for line in strangers.report)
+
+    # Two trips before, collecting this third one crosses into Squadmates
+    past_trip("crow", "engram", days_ago=2)
+    past_trip("crow", "engram", days_ago=1)
+    with session_scope() as db:
+        before = shared_trips(db)
+        collect(db, strangers.id, NOW + timedelta(hours=13))
+        after = shared_trips(db)
+        reopen_board(db, NOW)
+    [up] = friendship_ups(["crow", "engram"], before, after)
+    assert (up["tier"], up["trips"]) == ("Squadmates", 3)
+    assert friendship_ups(["crow", "engram"], after, after) == []
+
+    # Now friends: their own duo lines, {a}/{b} in the pair's order...
+    later = NOW + timedelta(hours=14)  # still today's board
+    duo = next(p for p in friendship.pairs if p.key == pair_of("crow", "engram"))
+    report = send_team("dungeon", "engram", "crow", now=later).report
+    assert {line.format(a="Crow", b="Engram") for line in duo.lines} & set(report)
+    # ...or, without duo lines, their tier's lines in the order you picked them
+    monkeypatch.setattr(friendship, "pairs", [])
+    with session_scope() as db:
+        db.query(Expedition).filter(Expedition.collected_at.is_(None)).delete()
+        reopen_board(db, NOW)
+    report = send_team("dungeon", "engram", "crow", now=later).report
+    assert {line.format(a="Engram", b="Crow") for line in friend_tier(3).lines} & set(report)
+
+
+def test_api():
+    # The API runs on the real clock, so set things up relative to now
+    now = utcnow()
+    complete("ls-the-rift:expert", when=now - timedelta(days=2))
+    for days in range(2, 5):
+        past_trip("crow", "engram", days_ago=days, now=now)
+    own("ghostlight-lantern")
+    show("crow", "ghostlight-lantern")
+    from lightlings.web.app import app
+
+    with TestClient(app) as client:
+        unlock_everyone()  # startup reloaded the companions
+        companions = {c["id"]: c for c in client.get("/api/companions").json()["companions"]}
+        [friend] = companions["crow"]["friends"]
+        assert (friend["companion_id"], friend["tier"]) == ("engram", "Squadmates")
+        lantern = next(t for t in client.get("/api/trinkets").json()["trinkets"]
+                       if t["id"] == "ghostlight-lantern")
+        assert lantern["ability"]["name"] == "Guiding light"
+
+        board_today = client.get("/api/expeditions").json()
+        assert board_today["friendships"][0]["trips"] == 3
+        assert all("loot_chance" in o for o in board_today["offers"])
+        offer = board_today["offers"][0]
+        body = client.post(f"/api/expeditions/{offer['slot']}/preview",
+                           json={"companion_ids": ["crow"]}).json()
+        assert body["problem"] is None
+        assert [t["trinket_id"] for t in body["trinkets"]] == ["ghostlight-lantern"]
+        assert body["trinkets"][0]["ability"]["value_label"] == "+3%"
+        assert (body["hours"], body["loot_chance"]) == (offer["hours"], offer["loot_chance"])
+        duo = next((o for o in board_today["offers"] if o["fireteam"] >= 2), None)
+        if duo:  # the board is seeded by today's date, so it may hold only lost sectors
+            seen = client.post(f"/api/expeditions/{duo['slot']}/preview",
+                               json={"companion_ids": ["crow", "engram"]}).json()
+            assert seen["friends"][0]["tier"] == "Squadmates"
+
+        slot = next(o["slot"] for o in board_today["offers"] if o["kind"] == "lost_sector")
+        problem = client.post(f"/api/expeditions/{slot}/preview",
+                              json={"companion_ids": ["chicken"]}).json()
+        assert problem["chance"] is None and "with you" in problem["problem"]
+        sent = client.post(f"/api/expeditions/{slot}/send", json={"companion_ids": ["engram"]})
+        assert sent.status_code == 200 and sent.json()["status"] == "away"
+        assert sent.json()["returns_at"].endswith("Z")
+        companions = {c["id"]: c for c in client.get("/api/companions").json()["companions"]}
+        assert companions["engram"]["away_until"].endswith("Z")
+        assert companions["crow"]["away_until"] is None
+        equip = client.put("/api/companions/active", json={"companion_id": "engram"})
+        assert equip.status_code == 409 and "expedition" in equip.json()["detail"]
+        assert client.post(f"/api/expeditions/{sent.json()['id']}/collect").status_code == 409

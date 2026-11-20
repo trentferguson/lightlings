@@ -1,0 +1,82 @@
+# Weekly bounty pool. Each week (Destiny's Tuesday 17:00 UTC reset) a random set
+# of `weekly_count` is drawn from this list - seeded by the week, so everyone
+# viewing that week sees the same set and nothing needs storing.
+#
+# A bounty counts completed runs from activity history during the week. Repeat
+# runs count. A run matches if its activity mode is in `modes`, OR its activity
+# is in the catalog under one of the `catalog` filters. With `deathless: true`
+# the run also needs 0 deaths.
+#
+# Activity modes: 82 = dungeon, 87 = lost sector. Campaign missions and exotic
+# missions share mode 2 (story) and Solo Ops report as 3 (strike), so those
+# match on catalog content instead.
+#
+# Claiming gives `bond_xp` to whichever companion is equipped at the time.
+#
+# PRICING (docs/other/balance.md): a bounty asks for about an hour of play (pick
+# `count` for that), and pays 2.5 x the base_xp (bond/bond.yaml) of the runs it
+# asks for, rounded to 25 - so most land between 200 and 375.
+
+weekly_count: 3
+
+bounties:
+  - id: sector-sweep
+    name: Sector Sweep
+    description: Complete 5 lost sectors.
+    count: 5
+    bond_xp: 250  # 5 x 20 x 2.5
+    match: { modes: [87] }
+
+  - id: into-the-deep
+    name: Into the Deep
+    description: Finish a dungeon run.
+    count: 1
+    bond_xp: 375  # 150 x 2.5
+    # Older dungeon runs were tagged "story", so catalog dungeons match too
+    match: { modes: [82], catalog: [{ kind: dungeon }] }
+
+  - id: master-of-the-sector
+    name: Master of the Sector
+    description: Complete 3 lost sectors on Master.
+    count: 3
+    bond_xp: 225  # 3 x 30 x 2.5
+    match: { catalog: [{ kind: lost_sector, variant: master }] }
+
+  - id: legendary-tale
+    name: A Legendary Tale
+    description: Complete 2 campaign missions on Legendary.
+    count: 2
+    bond_xp: 300  # 2 x 60 x 2.5
+    match: { catalog: [{ kind: mission, variant: legendary }] }
+
+  - id: story-time
+    name: Story Time
+    description: Complete 3 campaign missions.
+    count: 3
+    bond_xp: 300  # 3 x 40 x 2.5
+    match: { catalog: [{ kind: mission }] }
+
+  - id: exotic-errand
+    name: Exotic Errand
+    description: Complete an exotic mission.
+    count: 1
+    bond_xp: 200  # 80 x 2.5
+    match: { catalog: [{ kind: exotic_mission }] }
+
+  - id: solo-operator
+    name: Solo Operator
+    description: Complete 3 Solo Ops.
+    count: 3
+    bond_xp: 225  # 3 x 30 x 2.5
+    match: { catalog: [{ kind: solo_op }] }
+
+  - id: untouchable
+    name: Untouchable
+    description: Complete 3 lost sectors, dungeons, or missions without dying.
+    count: 3
+    # Mixed content: priced at ~40 base_xp a run, so 3 x 40 x 2.5
+    bond_xp: 300
+    deathless: true
+    match:
+      modes: [82, 87]
+      catalog: [{ kind: mission }, { kind: exotic_mission }, { kind: dungeon }]

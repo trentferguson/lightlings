@@ -1,0 +1,159 @@
+# Expeditions: send benched companions (not the one with you) on a run of their own.
+# They're away for a while, then come back with Bond and a report.
+#
+# - The board: `board_size` offers a day, refreshed at the daily reset (17:00 UTC) and
+#   seeded by the day, so only sent expeditions are stored. Destinations are activities
+#   you'd completed as of that reset - clear Duality and it becomes somewhere to send them.
+# - Hybrid timing: real time (`hours`), but every tracked run you finish while they're
+#   out cuts `run_speedup_minutes`, up to `max_speedup` of the duration.
+# - Success is rolled when they leave (see `success`). Failure still pays `failure_bond`
+#   of the reward, plus a funnier report.
+# - A companion's specialty is `specialty:` in its companion.yaml: Bond categories, or
+#   `any` for an all-rounder. Matching companions add `success.specialty`.
+# - Friendship: companions who go out together become friends (see `friendship`).
+#
+# Rewards: `bond` goes to every companion on it. `loot` is one roll for the whole
+# fireteam - see `loot:` below and content/trinkets/.
+#
+# PRICING (docs/other/balance.md): `bond` = hours x 20. That gives a benched companion
+# about a third of what the equipped one earns in a typical week.
+
+board_size: 3
+run_speedup_minutes: 20
+max_speedup: 0.5
+failure_bond: 0.4
+
+success:
+  per_extra_companion: 0.15
+  # Per level of the fireteam's *average* Bond above 1
+  per_bond_level: 0.02
+  specialty: 0.10
+  cap: 0.95
+
+# Trinkets. Each type's `rewards.loot` sets its drop chance (on success) and
+# `rarity_boost`: how much more each rarer tier is weighted than the one below
+# it (1.0 = the plain weights in trinkets.yaml). Rolled at send, like success.
+loot:
+  # Multiplies the drop chance when they wipe
+  failure_chance: 0.5
+  # Each companion whose specialty matches raises rarity_boost by this share
+  specialist_boost: 0.15
+  # Bad-luck protection: the top rarity grows this much likelier for every
+  # expedition since the last one dropped
+  pity_step: 0.25
+
+# One entry per catalog kind that can be a destination. `categories` are Bond
+# categories (bond/bond.yaml) - used to match companion specialties.
+types:
+  - kind: lost_sector
+    name: Lost sector
+    fireteam: 1
+    hours: 4
+    base_success: 0.80
+    categories: [lost-sector, lost-sector-master]
+    rewards: { bond: 80, loot: { chance: 0.35, rarity_boost: 1.0 } }
+
+  - kind: mission
+    name: Mission
+    fireteam: 2
+    hours: 6
+    base_success: 0.75
+    categories: [mission, mission-legendary]
+    rewards: { bond: 120, loot: { chance: 0.45, rarity_boost: 1.1 } }
+
+  - kind: exotic_mission
+    name: Exotic mission
+    fireteam: 2
+    hours: 8
+    base_success: 0.65
+    categories: [exotic-mission]
+    rewards: { bond: 160, loot: { chance: 0.55, rarity_boost: 1.25 } }
+
+  - kind: dungeon
+    name: Dungeon
+    fireteam: 3
+    hours: 12
+    base_success: 0.50
+    categories: [dungeon]
+    rewards: { bond: 240, loot: { chance: 0.7, rarity_boost: 1.4 } }
+
+# Friendship: a pair's friendship is how many expeditions they've shared, counted
+# when each report is collected (wipes count too). Nothing is stored - it's read
+# off expedition history. Each tier adds `success` to the chance for every pair on
+# the fireteam at it (the overall cap still applies), and gives the report a line
+# about them. Lines can use {a} and {b} (the pair), {fireteam} and {activity}.
+friendship:
+  tiers:
+    - at: 3
+      name: Squadmates
+      success: 0.02
+      lines:
+        - "{a} and {b} have a routine now. It mostly works."
+        - "{a} let {b} take point. A sign of trust."
+        - "{a} and {b} high-fived at the door. Practiced."
+    - at: 8
+      name: Friends
+      success: 0.04
+      lines:
+        - "{a} covered {b}'s back the whole way."
+        - "{b} saved {a} a seat on the way back."
+        - "{a} and {b} called out every ambush before it happened."
+    - at: 15
+      name: Inseparable
+      success: 0.06
+      lines:
+        - "{a} and {b} finished each other's callouts."
+        - "{a} and {b} didn't even need to talk. They just knew."
+        - "Wherever {a} went, {b} was already there."
+  # Hand-written lines for particular duos, used instead of the tier lines once
+  # they're Squadmates. Here {a} and {b} follow the order in `companions`.
+  pairs:
+    - companions: [crow, chicken]
+      lines:
+        - "{a} told {b} to be quiet eleven times. {b} was not quiet."
+        - "{b} tried to befriend a Thrall. {a} pretended not to know them."
+    - companions: [crow, engram]
+      lines:
+        - "{b} stopped at every chest. {a} pretended to be annoyed."
+        - "{a} and {b} bickered the whole way. They loved it."
+    - companions: [chicken, engram]
+      lines:
+        - "{a} kept trying to sit on {b}. {b} kept floating away."
+        - "{a} and {b} got distracted by something shiny. Twice."
+
+# The report: one `start` line, a `specialty` line if anyone's specialty matched (or
+# `alone` if one companion went by itself), a `trinket` line if someone brought a
+# displayed trinket whose ability worked, a friendship line if a pair on it is at least
+# Squadmates, then `success` or `failure`, then a `found` line if they brought a
+# trinket home.
+# Placeholders: {fireteam} (e.g. "Crow and Engram"), {activity}, and {companion} in
+# specialty lines (the one whose specialty matched), trinket lines (who brought it, plus
+# {trinket}, its name) and found lines (the finder).
+report:
+  start:
+    - "{fireteam} set off for {activity}."
+    - "{fireteam} geared up and headed into {activity}."
+    - "{fireteam} snuck out to {activity} while you weren't looking."
+  specialty:
+    - "{companion} knew exactly where to go. Home turf."
+    - "{companion} has done this a hundred times. It showed."
+    - "{companion} was in their element."
+  alone:
+    - "No fireteam, no problem. Mostly."
+    - "Just one brave little companion against {activity}."
+  trinket:
+    - "{companion} brought the {trinket} along. It came in handy."
+    - "{companion} kept the {trinket} close the whole way."
+    - "The {trinket} did its thing. {companion} insists it was all them."
+  success:
+    - "They made it out with time to spare!"
+    - "Clean clear. They're very proud of themselves."
+    - "Mission accomplished. Someone's going to want a snack."
+  failure:
+    - "It did not go well. There was a lot of running away."
+    - "They wiped at the final encounter. Twice. They want a rematch."
+    - "They came home a little singed, but in good spirits."
+  found:
+    - "{companion} found something shiny on the way out."
+    - "{companion} wouldn't leave until they'd checked one last chest."
+    - "{companion} is hiding something behind their back. It's glowing."

@@ -1,0 +1,210 @@
+# Lost sectors, grouped by location. Generated from the Manifest.
+#
+# expert / master: activity history (each difficulty has its own hashes). A sector
+#   without an Expert difficulty (The Empty Tank) has no expert rung.
+# master_solo_flawless: the sector's 'Flawless Solo Mastery' triumph where one exists,
+#   manual otherwise.
+
+# XP follows the tier ladder in docs/other/balance.md: a lost sector is small content
+# (10), Master is one step (25), solo flawless on small content is one more (50).
+variants:
+  expert:               { xp: 10 }
+  master:               { xp: 25, implies: [expert] }
+  master_solo_flawless: { xp: 50, implies: [master] }
+
+lost_sectors:
+  - id: ls-the-conflux
+    name: "The Conflux"
+    location: "Arcadian Valley"
+    goals:
+      expert:               { activity: [4269987990] }
+      master:               { activity: [1163502296, 4269987985] }
+      master_solo_flawless:
+  - id: ls-the-rift
+    name: "The Rift"
+    location: "Arcadian Valley"
+    goals:
+      expert:               { activity: [4259709416] }
+      master:               { activity: [1551471974, 4259709423] }
+      master_solo_flawless:
+  - id: ls-exodus-garden-2a
+    name: "Exodus Garden 2A"
+    location: "Cosmodrome"
+    goals:
+      expert:               { activity: [2504276275] }
+      master:               { activity: [2504276276, 2936791995] }
+      master_solo_flawless: { record: 2203010110 }
+  - id: ls-veles-labyrinth
+    name: "Veles Labyrinth"
+    location: "Cosmodrome"
+    goals:
+      expert:               { activity: [2310698359] }
+      master:               { activity: [2310698352, 3094493727] }
+      master_solo_flawless: { record: 3965319255 }
+  - id: ls-bunker-e15
+    name: "Bunker E15"
+    location: "Europa"
+    goals:
+      expert:               { activity: [3981864036] }
+      master:               { activity: [1648125538, 3981864035] }
+      master_solo_flawless: { record: 1525617457 }
+  - id: ls-concealed-void
+    name: "Concealed Void"
+    location: "Europa"
+    goals:
+      expert:               { activity: [4044885806] }
+      master:               { activity: [912873274, 4044885801] }
+      master_solo_flawless: { record: 1416307185 }
+  - id: ls-perdition
+    name: "Perdition"
+    location: "Europa"
+    goals:
+      expert:               { activity: [1962464165] }
+      master:               { activity: [1070981425, 1962464162] }
+      master_solo_flawless: { record: 745577862 }
+  - id: ls-excavation-site-xii
+    name: "Excavation Site XII"
+    location: "European Dead Zone"
+    goals:
+      expert:               { activity: [3350278559] }
+      master:               { activity: [548616653, 3350278552] }
+      master_solo_flawless: { record: 984829568 }
+  - id: ls-scavengers-den
+    name: "Scavenger's Den"
+    location: "European Dead Zone"
+    goals:
+      expert:               { activity: [144485114] }
+      master:               { activity: [144485117, 1905792146] }
+      master_solo_flawless: { record: 2462339247 }
+  - id: ls-skydock-iv
+    name: "Skydock IV"
+    location: "European Dead Zone"
+    goals:
+      expert:               { activity: [55186263] }
+      master:               { activity: [55186256] }
+      master_solo_flawless: { record: 4188160886 }
+  - id: ls-the-quarry
+    name: "The Quarry"
+    location: "European Dead Zone"
+    goals:
+      expert:               { activity: [1344654780] }
+      master:               { activity: [1344654779, 3253890600] }
+      master_solo_flawless:
+  - id: ls-gilded-precept
+    name: "Gilded Precept"
+    location: "Neomuna"
+    goals:
+      expert:               { activity: [2983905025] }
+      master:               { activity: [2983905030] }
+      master_solo_flawless: { record: 3965949828 }
+  - id: ls-hydroponics-delta
+    name: "Hydroponics Delta"
+    location: "Neomuna"
+    goals:
+      expert:               { activity: [1869786712] }
+      master:               { activity: [1869786719] }
+      master_solo_flawless: { record: 3999944721 }
+  - id: ls-thrilladrome
+    name: "Thrilladrome"
+    location: "Neomuna"
+    goals:
+      expert:               { activity: [584726932] }
+      master:               { activity: [584726931, 3416795602] }
+      master_solo_flawless: { record: 3100330213 }
+  - id: ls-extraction
+    name: "Extraction"
+    location: "Savathûn's Throne World"
+    goals:
+      expert:               { activity: [1509764568] }
+      master:               { activity: [145221020, 1509764575] }
+      master_solo_flawless: { record: 2691903949 }
+  - id: ls-metamorphosis
+    name: "Metamorphosis"
+    location: "Savathûn's Throne World"
+    goals:
+      expert:               { activity: [283251614] }
+      master:               { activity: [283251609, 3678847134] }
+      master_solo_flawless: { record: 1024748579 }
+  - id: ls-sepulcher
+    name: "Sepulcher"
+    location: "Savathûn's Throne World"
+    goals:
+      expert:               { activity: [212477861] }
+      master:               { activity: [212477858, 480864721] }
+      master_solo_flawless: { record: 1203728788 }
+  - id: ls-aphelions-rest
+    name: "Aphelion's Rest"
+    location: "The Dreaming City"
+    goals:
+      expert:               { activity: [2571435841] }
+      master:               { activity: [1898610131, 2571435846] }
+      master_solo_flawless: { record: 4165635946 }
+  - id: ls-bay-of-drowned-wishes
+    name: "Bay of Drowned Wishes"
+    location: "The Dreaming City"
+    goals:
+      expert:               { activity: [628527324] }
+      master:               { activity: [628527323, 660710120] }
+      master_solo_flawless: { record: 3847481245 }
+  - id: ls-chamber-of-starlight
+    name: "Chamber of Starlight"
+    location: "The Dreaming City"
+    goals:
+      expert:               { activity: [457172842] }
+      master:               { activity: [457172845, 4206916276] }
+      master_solo_flawless: { record: 4086832833 }
+  - id: ls-k1-communion
+    name: "K1 Communion"
+    location: "The Moon"
+    goals:
+      expert:               { activity: [1956131630] }
+      master:               { activity: [1956131625, 2829206720] }
+      master_solo_flawless: { record: 4040235491 }
+  - id: ls-k1-crew-quarters
+    name: "K1 Crew Quarters"
+    location: "The Moon"
+    goals:
+      expert:               { activity: [1525311382] }
+      master:               { activity: [184186578, 1525311377] }
+      master_solo_flawless: { record: 114953849 }
+  - id: ls-k1-logistics
+    name: "K1 Logistics"
+    location: "The Moon"
+    goals:
+      expert:               { activity: [3229581111] }
+      master:               { activity: [567131519, 3229581104] }
+      master_solo_flawless: { record: 6245488 }
+  - id: ls-k1-revelation
+    name: "K1 Revelation"
+    location: "The Moon"
+    goals:
+      expert:               { activity: [1174061510] }
+      master:               { activity: [1174061505, 3911969238] }
+      master_solo_flawless: { record: 1565741749 }
+  - id: ls-the-blooming-deep
+    name: "The Blooming Deep"
+    location: "The Pale Heart"
+    goals:
+      expert:               { activity: [3995113176] }
+      master:               { activity: [3995113183] }
+      master_solo_flawless:
+  - id: ls-the-broken-deep
+    name: "The Broken Deep"
+    location: "The Pale Heart"
+    goals:
+      expert:               { activity: [2875391872] }
+      master:               { activity: [2875391879] }
+      master_solo_flawless:
+  - id: ls-the-forgotten-deep
+    name: "The Forgotten Deep"
+    location: "The Pale Heart"
+    goals:
+      expert:               { activity: [699527776] }
+      master:               { activity: [699527783] }
+      master_solo_flawless:
+  - id: ls-the-empty-tank
+    name: "The Empty Tank"
+    location: "The Tangled Shore"
+    goals:
+      master:               { activity: [2019961993] }
+      master_solo_flawless: { record: 1085039026 }

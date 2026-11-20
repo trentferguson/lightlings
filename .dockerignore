@@ -1,0 +1,10 @@
+.env
+.venv/
+data/
+docs/
+spike/
+tests/
+**/__pycache__/
+htmlcov/
+.coverage
+.pytest_cache/

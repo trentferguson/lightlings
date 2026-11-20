@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from lightlings.core.bond import load_bond_rules
+from lightlings.core.bounties import load_bounties
+from lightlings.core.catalog import get_catalog
+from lightlings.core.companions import load_companions
+from lightlings.core.config import load_config, load_env_file
+from lightlings.core.db import LOCAL_USER, use_local_database
+from lightlings.core.expeditions import load_expeditions
+from lightlings.core.habitats import load_habitats
+from lightlings.core.logging_config import setup_logging
+from lightlings.core.ready import check_content, ensure_ready
+from lightlings.core.scheduler import start_sync_scheduler, stop_sync_scheduler
+from lightlings.core.trinkets import load_trinkets
+from lightlings.core.triumphs import load_seals
+from lightlings.core.wishes import load_wishes
+from lightlings.web.deps import local_database, user_database
+from lightlings.web.routers import (
+    bounties_router,
+    celebrations_router,
+    companions_router,
+    content_router,
+    expeditions_router,
+    goals_router,
+    health_router,
+    summary_router,
+    sync_router,
+    trinkets_router,
+    triumphs_router,
+    wishes_router,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _load_content() -> None:
+    # Process-wide content, parsed once: the same for every user's database
+    load_companions()
+    load_bounties()
+    load_wishes()
+    load_habitats()
+    load_bond_rules()
+    # After Bond rules - expedition types name Bond categories, checked on load
+    load_expeditions()
+    load_trinkets()
+    load_seals()
+    # Trinket sources and seal objectives name catalog content - checked against a
+    # throwaway database, since they're about content, not anyone's data
+    check_content(get_catalog())
+
+
+def create_app(database_url: str | None = None) -> FastAPI:
+    # `database_url` is for the CLI's --demo; otherwise the self-host database comes from
+    # LL_DB (or the default file), read at startup
+    load_env_file()
+    setup_logging(level=load_config().log_level)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if not load_config().api_token:
+            logger.warning("LL_API_TOKEN is not set - API auth is DISABLED")
+        _load_content()
+        use_local_database(database_url)
+        # Migrate, write the catalog if it changed, rematch so catalog edits (new goals,
+        # fixed hashes) take effect, start the equip history
+        ensure_ready(LOCAL_USER, rematch=True)
+        start_sync_scheduler()
+        yield
+        stop_sync_scheduler()
+
+    app = FastAPI(title="Lightlings API", lifespan=lifespan)
+
+    # Lets the Expo web preview (a browser page on localhost:8081) call the API. The
+    # phone app doesn't need this - only browsers enforce CORS. Limited to localhost
+    # pages so other sites you visit can't reach your API.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Health stays unauthenticated so the Docker healthcheck works. Every other router
+    # needs the LL_API_TOKEN bearer token and runs inside that user's context
+    # (web/deps.py). It's attached here, not in each router, so a new router can't forget
+    # it - without it, database access fails with NoUserContext.
+    app.include_router(health_router, prefix="/api", dependencies=[Depends(local_database)])
+    for router in (
+        summary_router,
+        content_router,
+        goals_router,
+        sync_router,
+        companions_router,
+        bounties_router,
+        celebrations_router,
+        wishes_router,
+        expeditions_router,
+        trinkets_router,
+        triumphs_router,
+    ):
+        app.include_router(router, prefix="/api", dependencies=[Depends(user_database)])
+
+    return app
+
+
+# The ASGI entry point (`uvicorn lightlings.web.app:app`). Creating it only
+# sets up logging; the database is opened by the lifespan at startup.
+app = create_app()

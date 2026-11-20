@@ -1,0 +1,31 @@
+services:
+  lightlings:
+    build: .
+    container_name: lightlings
+    ports:
+      - "${LL_PORT:-8000}:8000"
+    environment:
+      # Data paths
+      LL_DB: sqlite:////data/lightlings.sqlite
+      LL_LOG_DIR: /data/logs
+      LL_CONTENT_DIR: /app/content
+      # Sensitive values (loaded from .env file)
+      # Copy .env.example to .env and fill in your values
+      LL_BUNGIE_API_KEY: ${LL_BUNGIE_API_KEY:-}
+      LL_BUNGIE_CLIENT_ID: ${LL_BUNGIE_CLIENT_ID:-}
+      LL_BUNGIE_CLIENT_SECRET: ${LL_BUNGIE_CLIENT_SECRET:-}
+      LL_API_TOKEN: ${LL_API_TOKEN:-}
+      LL_SYNC_INTERVAL_MINUTES: ${LL_SYNC_INTERVAL_MINUTES:-15}
+      LL_LOG_LEVEL: ${LL_LOG_LEVEL:-INFO}
+      # Docker secrets: use _FILE suffix to read secrets from files instead
+      # Example: LL_BUNGIE_API_KEY_FILE: /run/secrets/bungie_api_key
+    volumes:
+      - ./data:/data
+      # Mounted so catalog edits apply on restart without a rebuild
+      - ./content:/app/content:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

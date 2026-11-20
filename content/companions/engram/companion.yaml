@@ -1,0 +1,90 @@
+# Engram critter - a floating, faceted gem. Its color variants are the loot
+# rarity tiers, from Common (the original white) up to Exotic gold.
+#
+# Drawn as flat 2D facets rather than voxels: a gem needs crisp flat faces,
+# which voxels turn into noisy steps at this size.
+
+name: Engram
+unlock_level: 10
+frame_size: [64, 64]
+frames: [idle, idle, blink, hop]
+
+# Five facet tones (lightest = top-left, facing the light) + the top-edge highlight
+variants:
+  - id: uncommon
+    name: Uncommon
+    bond_level: 2
+    colors:
+      "#F7F8FA": "#C8F2B8"
+      "#E3E6EC": "#9FE08A"
+      "#C9CED8": "#7BC866"
+      "#AEB4C2": "#5BA84A"
+      "#939AAA": "#438A36"
+      "#FDFDFF": "#E4FADB"
+  - id: rare
+    name: Rare
+    bond_level: 4
+    colors:
+      "#F7F8FA": "#C6DEFF"
+      "#E3E6EC": "#9CC3FF"
+      "#C9CED8": "#74A6F2"
+      "#AEB4C2": "#5287D6"
+      "#939AAA": "#3B6AB8"
+      "#FDFDFF": "#E2EEFF"
+  - id: legendary
+    name: Legendary
+    bond_level: 6
+    colors:
+      "#F7F8FA": "#E4D2FF"
+      "#E3E6EC": "#C9A8FF"
+      "#C9CED8": "#AB82F0"
+      "#AEB4C2": "#8C60D6"
+      "#939AAA": "#6F45B8"
+      "#FDFDFF": "#F1E8FF"
+  - id: exotic
+    name: Exotic
+    bond_level: 9
+    colors:
+      "#F7F8FA": "#FFF0B8"
+      "#E3E6EC": "#FFDE7A"
+      "#C9CED8": "#F5C445"
+      "#AEB4C2": "#DCA12A"
+      "#939AAA": "#B97F1A"
+      "#FDFDFF": "#FFF8DC"
+
+specialty: [lost-sector, lost-sector-master]
+
+# Traits: its rules (see docs/guides/companions.md). The first is its signature.
+traits:
+  - id: loot-goblin
+    name: Loot goblin
+    description: Extra Bond from lost sectors
+    loves: Lost sectors
+    hook: run
+    when: { category: [lost-sector, lost-sector-master] }
+    effect: { bond_multiplier: 1.25 }
+
+# Personality: an earnest little loot gremlin, obsessed with drops and rarity.
+# Mixed in with the shared lines in ../lines.yaml - see that file for the events
+# and {placeholders}.
+lines:
+  perk:
+    - "{activity}! Lost sectors are basically loot piñatas!"
+    - "Ooh, {activity}. Smell that? Exotic engram energy."
+  completion:
+    - "{goal} on {activity}! That's practically Exotic-tier!"
+  personal_best:
+    - "New best on {activity}! Faster runs means more loot per hour!"
+  solo_deathless:
+    - "Solo, deathless {activity}! I think I just went up a rarity."
+  run:
+    - "Did {activity} drop anything good? Was it me? Was it another me?"
+  idle:
+    - "I'm not decrypting. I'm just like this."
+    - "Do NOT take me to Rahool."
+    - "One day I'll be Exotic. You'll see."
+  pet:
+    - "*sparkles*"
+    - "Rolled a perfect pet!"
+  asleep:
+    - "Zzz... masterwork... god roll..."

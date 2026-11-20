@@ -1,0 +1,152 @@
+# Campaigns and their missions, in release / mission order.
+#
+# Mission hashes are DestinyActivityDefinition hashes for "<Mission>: Normal" and
+# "<Mission>: Legendary". Some missions have more than one hash per difficulty (e.g. an
+# opener hosted on two destinations) - any of them counts. Mission order comes from the
+# Manifest's `index` field, which matches the in-game order for every campaign checked.
+#
+# Only ": Legendary" earns the Legendary rung; the Portal's Advanced / Expert / Master
+# versions aren't counted (yet).
+#
+# Not included yet: Shadowkeep, Beyond Light (no Normal/Legendary split; names need
+# confirming), The Edge of Fate, Renegades (mission lists to confirm in-game).
+
+# XP follows the tier ladder in docs/other/balance.md: a mission is small content (10),
+# Legendary is one step up (25).
+variants:
+  normal:    { xp: 10 }
+  legendary: { xp: 25, implies: [normal] }
+
+campaigns:
+  - id: the-witch-queen
+    name: The Witch Queen
+    expansion: The Witch Queen
+    missions:
+      - id: wq-the-arrival
+        name: The Arrival
+        goals:
+          # Mars + Savathun's Throne World versions
+          normal:    { activity: [658166179, 890898234] }
+          legendary: { activity: [1136614837, 2803366670] }
+      - id: wq-the-investigation
+        name: The Investigation
+        goals:
+          normal:    { activity: [675103223] }
+          legendary: { activity: [1977579585] }
+      - id: wq-the-ghosts
+        name: The Ghosts
+        goals:
+          normal:    { activity: [1462428868] }
+          legendary: { activity: [4195430560] }
+      - id: wq-the-communion
+        name: The Communion
+        goals:
+          normal:    { activity: [2463352493] }
+          legendary: { activity: [1725925815] }
+      - id: wq-the-mirror
+        name: The Mirror
+        goals:
+          normal:    { activity: [1015224430] }
+          legendary: { activity: [3106601290] }
+      - id: wq-the-cunning
+        name: The Cunning
+        goals:
+          normal:    { activity: [4056346870] }
+          legendary: { activity: [365510306] }
+      - id: wq-the-last-chance
+        name: The Last Chance
+        goals:
+          normal:    { activity: [1591784633] }
+          legendary: { activity: [1482570235] }
+      - id: wq-the-ritual
+        name: The Ritual
+        goals:
+          normal:    { activity: [153838906] }
+          legendary: { activity: [1779709198] }
+
+  - id: lightfall
+    name: Lightfall
+    expansion: Lightfall
+    missions:
+      - id: lf-first-contact
+        name: First Contact
+        goals:
+          # Neptune Orbit + Neomuna versions
+          normal:    { activity: [1688654730, 2101866276] }
+          legendary: { activity: [1309473056, 239690206] }
+      - id: lf-under-siege
+        name: Under Siege
+        goals:
+          normal:    { activity: [2879686618] }
+          legendary: { activity: [2814341192] }
+      - id: lf-downfall
+        name: Downfall
+        goals:
+          normal:    { activity: [2314609324] }
+          legendary: { activity: [765784278] }
+      - id: lf-breakneck
+        name: Breakneck
+        goals:
+          normal:    { activity: [4024253728] }
+          legendary: { activity: [1338085878] }
+      - id: lf-on-the-verge
+        name: On the Verge
+        goals:
+          normal:    { activity: [2466996414] }
+          legendary: { activity: [28778404] }
+      - id: lf-no-time-left
+        name: No Time Left
+        goals:
+          normal:    { activity: [1266868740] }
+          legendary: { activity: [376842534] }
+      - id: lf-headlong
+        name: Headlong
+        goals:
+          normal:    { activity: [264882961, 2441806959] }
+          legendary: { activity: [1544807701, 759827239] }
+      - id: lf-desperate-measures
+        name: Desperate Measures
+        goals:
+          normal:    { activity: [1152906386] }
+          legendary: { activity: [2787247596] }
+
+  - id: the-final-shape
+    name: The Final Shape
+    expansion: The Final Shape
+    # Excision (the 12-player finale) is left out - it can't be done solo
+    missions:
+      - id: tfs-transmigration
+        name: Transmigration
+        goals:
+          normal:    { activity: [596541314] }
+          legendary: { activity: [2169925752] }
+      - id: tfs-temptation
+        name: Temptation
+        goals:
+          normal:    { activity: [1224040266] }
+          legendary: { activity: [3399285984] }
+      - id: tfs-exegesis
+        name: Exegesis
+        goals:
+          normal:    { activity: [2935910110] }
+          legendary: { activity: [2559804572] }
+      - id: tfs-requiem
+        name: Requiem
+        goals:
+          normal:    { activity: [1578888348] }
+          legendary: { activity: [2790832414] }
+      - id: tfs-ascent
+        name: Ascent
+        goals:
+          normal:    { activity: [1152354921] }
+          legendary: { activity: [477319993] }
+      - id: tfs-dissent
+        name: Dissent
+        goals:
+          normal:    { activity: [38511561] }
+          legendary: { activity: [2283124845] }
+      - id: tfs-iconoclasm
+        name: Iconoclasm
+        goals:
+          normal:    { activity: [165967000] }
+          legendary: { activity: [4041778390] }

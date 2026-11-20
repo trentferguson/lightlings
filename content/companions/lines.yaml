@@ -1,0 +1,85 @@
+# Things every companion can say, shown in a speech bubble on the home screen. Each
+# companion.yaml can add its own lines under `lines:` with the same event names - they
+# mix in with these, not replace them. Keep lines short: the bubble fits about two lines.
+#
+# Events, roughly in the order the app prefers them, and the {placeholders} each can use:
+#   completion      a new goal completion from the last couple of days  {activity} {goal}
+#   personal_best   a run that beat your best time                      {activity}
+#   solo_deathless  a solo run with zero deaths                         {activity}
+#   solo            a solo run                                          {activity}
+#   deathless       a run with zero deaths                              {activity}
+#   run             any other recent run                                {activity}
+#   perk            a run one of its traits boosted (ranked just after  {activity}
+#                   personal_best) - companion.yaml only, since traits differ
+#   wish_ready      its wish came true - nudging you to grant it
+#   friend_away     its expedition friend (Squadmates or closer) is away   {friend}
+#   idle            nothing new - occasional flavor
+#   pet             you tapped it
+#   asleep          you tapped it between midnight and 6am
+#
+# With nothing else to say it sometimes says its current wish instead (that text lives
+# in ../wishes/wishes.yaml).
+#
+# The loader rejects unknown events and placeholders, so a typo shows up in the server
+# log at startup instead of as a weird bubble.
+
+completion:
+  - "{goal} on {activity}! We did that!"
+  - "Still thinking about that {goal} {activity}."
+  - "{activity}, {goal}. Checked off forever."
+  - "We earned that {goal} on {activity}. Fair and square."
+
+personal_best:
+  - "New best time on {activity}! We're getting fast."
+  - "{activity}, faster than ever. Who taught you that?"
+  - "Personal best on {activity}! I timed it. Probably."
+
+solo_deathless:
+  - "{activity}, solo, no deaths. Show-off."
+  - "Solo AND deathless in {activity}? Okay, legend."
+  - "Not a single death in {activity}. Just you and me."
+
+solo:
+  - "Just the two of us in {activity}. My favorite."
+  - "Solo {activity}! Who needs a fireteam?"
+  - "We took on {activity} alone. Brave."
+
+deathless:
+  - "Zero deaths in {activity}. Very tidy."
+  - "Didn't need a single revive in {activity}!"
+
+run:
+  - "That {activity} run was fun!"
+  - "Back from {activity}. Same time tomorrow?"
+  - "{activity} again? I'm not complaining."
+
+wish_ready:
+  - "My wish came true! Will you grant it?"
+  - "We did it! Grant my wish, grant my wish!"
+  - "Psst... my wish. It's ready."
+
+friend_away:
+  - "Wonder how {friend} is doing out there."
+  - "{friend} better bring me something back."
+  - "It's quiet without {friend}."
+  - "I hope {friend} remembered the snacks."
+
+idle:
+  - "I polished my pixels today."
+  - "Ready when you are."
+  - "Somewhere out there, a lost sector is waiting for us."
+  - "Do you think the Traveler has a favorite?"
+  - "I counted the stars. There are ten."
+  - "Just vibing in the void."
+
+pet:
+  - "Hehe."
+  - "<3"
+  - "Again! Again!"
+  - "That tickles."
+  - "I like you too."
+
+asleep:
+  - "Zzz... five more minutes..."
+  - "...mm? Is it reset already?"
+  - "Zzz... no, YOU'RE the chosen one..."

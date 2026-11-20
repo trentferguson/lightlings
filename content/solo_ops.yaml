@@ -1,0 +1,45 @@
+# Solo Ops (Portal). Generated from the Manifest.
+#
+# The Portal picks difficulty in the menu ("Customize"), so it isn't part of the
+# activity hash - any completed run counts.
+
+# XP follows the tier ladder in docs/other/balance.md: a Solo Op is small content (10).
+variants:
+  clear: { xp: 10 }
+
+solo_ops:
+  - id: op-caldera
+    name: "Caldera"
+    location: "Kepler"
+    goals:
+      clear: { activity: [2489241976, 4107486773, 4225825516] }
+  - id: op-creation
+    name: "Creation"
+    location: "Europa"
+    goals:
+      clear: { activity: [58124401, 846906387, 898743578, 1843655463, 3214228047, 3410259822, 4184706912] }
+  - id: op-k1-logistics
+    name: "K1 Logistics"
+    location: "The Moon"
+    goals:
+      clear: { activity: [167985894, 528371307, 827807636, 1037546335, 1604785891, 2213088605] }
+  - id: op-skywatch
+    name: "Skywatch"
+    location: "Cosmodrome"
+    goals:
+      clear: { activity: [573264393, 706134788, 1734879670, 1848558610, 2583725353, 3971304754, 4203006991] }
+  - id: op-the-conflux
+    name: "The Conflux"
+    location: "Arcadian Valley"
+    goals:
+      clear: { activity: [355974262, 517992780, 969456505, 1283642389, 1720562660, 2106509843, 2158347034, 3056702872] }
+  - id: op-the-salt-mines
+    name: "The Salt Mines"
+    location: "European Dead Zone"
+    goals:
+      clear: { activity: [330802546, 1008106411, 1276504589, 2416150670, 2685434188, 2882175931, 3639165252, 4008836256] }
+  - id: op-typhon-imperator
+    name: "Typhon Imperator"
+    location: "Neomuna"
+    goals:
+      clear: { activity: [3791132, 2789426440, 3014429861] }

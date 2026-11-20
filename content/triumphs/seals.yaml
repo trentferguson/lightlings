@@ -1,0 +1,92 @@
+# Seals: the big goals on the Triumphs tab. Each seal has a few objectives; complete
+# them all and the seal is done, earning its title (worn under your name on Home).
+#
+# Progress is never stored - it's worked out from your history each time, and
+# completions from before tracking started count too. Restart the backend after
+# editing (the server log lists what loaded).
+#
+# Seal fields:
+#   id, name        id is what's saved; name is shown on the seal
+#   title           what you wear once it's complete
+#   color           #RRGGBB - the seal's emblem and title color
+#   icon            the glyph on its emblem: moon, heart, flag, gem
+#   objectives      the requirements (below)
+#
+# Objective fields: name, description, type, then that type's options.
+# `count` is how many are needed (default 1).
+#   goals        different content with a catalog goal completed
+#                options: kind (dungeon, lost_sector, ...), variant (solo_flawless, ...)
+#   bond         any companion reaching a Bond level (highest ever - prestige keeps it)
+#                options: level
+#   prestige     companion prestiges
+#   wishes       wishes granted
+#   bounties     weekly bounties claimed
+#   expeditions  expedition reports read
+#                options: kind (lost_sector, mission, exotic_mission, dungeon), success (true/false)
+#   trinkets     different trinkets found
+#                options: rarity (common ... exotic)
+#
+# A seal with a mistake (unknown type, missing option) is skipped with a log
+# line saying why; the rest keep working.
+
+seals:
+  - id: lone-wolf
+    name: Lone Wolf
+    title: Lone Wolf
+    color: "#82DBFF"
+    icon: moon
+    objectives:
+      - name: Alone in the Dark
+        description: Clear any dungeon solo.
+        type: goals
+        kind: dungeon
+        variant: solo
+      - name: Flawless Alone
+        description: Clear any dungeon solo without dying.
+        type: goals
+        kind: dungeon
+        variant: solo_flawless
+      - name: Master of None
+        description: Solo flawless 3 different Master lost sectors.
+        type: goals
+        kind: lost_sector
+        variant: master_solo_flawless
+        count: 3
+
+  - id: kindred
+    name: Kindred
+    title: Kindred
+    color: "#FF8FB1"
+    icon: heart
+    objectives:
+      - name: Inseparable
+        description: Reach max Bond with any companion.
+        type: bond
+        level: 10
+      - name: Second Wind
+        description: Prestige a companion.
+        type: prestige
+      - name: Wishkeeper
+        description: Grant 25 wishes.
+        type: wishes
+        count: 25
+
+  - id: wayfinder
+    name: Wayfinder
+    title: Wayfinder
+    color: "#7BC866"
+    icon: flag
+    objectives:
+      - name: Off They Go
+        description: Read 10 expedition reports.
+        type: expeditions
+        count: 10
+      - name: Deep Dive
+        description: Clear a dungeon expedition.
+        type: expeditions
+        kind: dungeon
+        success: true
+      - name: Finders Keepers
+        description: Bring home 3 different trinkets.
+        type: trinkets
+        count: 3

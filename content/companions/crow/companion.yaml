@@ -1,0 +1,64 @@
+# Crow - a sleek slate-blue bird with a faintly glowing eye.
+# Slate rather than true black so it stays visible on a dark background.
+
+name: Crow
+unlock_level: 20
+frame_size: [64, 64]
+frames: [idle, idle, blink, hop]
+
+variants:
+  - id: ember
+    name: Ember
+    bond_level: 4
+    colors:
+      "#55628A": "#8A4A4A"   # wing sheen -> warm red
+      "#3D4766": "#663636"
+      "#2B334C": "#4C2626"
+      "#A8F0FF": "#FFB347"   # eye glow -> orange
+
+specialty: [dungeon]
+
+# Traits: its rules (see docs/guides/companions.md). The first is its signature.
+traits:
+  - id: lone-wing
+    name: Lone wing
+    description: Extra Bond from solo dungeons
+    loves: Solo dungeons
+    hook: run
+    when: { category: [dungeon], solo: true }
+    effect: { bond_multiplier: 1.25 }
+
+  # In your own time zone (LL_TIMEZONE); 10pm to 4am
+  - id: night-bird
+    name: Night bird
+    description: Extra Bond from runs after 10pm
+    min_bond: 5
+    hook: run
+    when: { hour: [22, 4] }
+    effect: { bond_multiplier: 1.2 }
+
+# Personality: dry, sardonic, secretly impressed. Mixed in with the shared lines
+# in ../lines.yaml - see that file for the events and {placeholders}.
+lines:
+  perk:
+    - "{activity}. Alone. As it should be."
+    - "No fireteam in {activity}. Just us and the dark. Perfect."
+  completion:
+    - "{goal} on {activity}. I suppose that's... adequate. (It's great.)"
+  personal_best:
+    - "A new best on {activity}. Don't let it go to your head."
+  solo_deathless:
+    - "{activity}, solo, deathless. Fine. I'm impressed. Happy?"
+  deathless:
+    - "You didn't die once in {activity}. Suspicious."
+  run:
+    - "{activity}. Again. Riveting."
+  idle:
+    - "Caw. That means 'hurry up'."
+    - "I'm not brooding. I'm thinking."
+    - "Some of us were born for the shadows. Some of us just like the color."
+  pet:
+    - "...fine. You may continue."
+    - "Don't tell anyone about this."
+  asleep:
+    - "Caw... I wasn't sleeping. I was resting my eye."

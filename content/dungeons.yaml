@@ -1,0 +1,113 @@
+
+
+# Clearing a higher rung completes the lower ones: a solo flawless also grants clear,
+# flawless and solo (50 + 100 + 100 + 200 = 450 XP).
+
+# XP follows the tier ladder in docs/other/balance.md: a dungeon is large content (50),
+# solo or flawless is one step up (100), both is two (200).
+variants:
+  clear:         { xp: 50 }
+  flawless:      { xp: 100, implies: [clear] }
+  solo:          { xp: 100, implies: [clear] }
+  solo_flawless: { xp: 200, implies: [solo, flawless] }
+
+dungeons:
+  - id: shattered-throne
+    name: The Shattered Throne
+    expansion: Forsaken
+    goals:
+      clear:         { activity: [2032534090] }  # no completion triumph
+      flawless:      { record: 1178448425 }      # Curse This
+      solo:          { record: 3899996566 }      # Solo-nely
+      solo_flawless: { record: 3205009787 }      # Seriously, Never Again
+
+  - id: pit-of-heresy
+    name: Pit of Heresy
+    expansion: Shadowkeep
+    goals:
+      # no completion triumph; Normal/Standard/Expert/Legend/Master variants
+      clear:         { activity: [1375089621, 2582501063, 785700678, 2559374368, 785700673, 2559374375, 2559374374] }
+      flawless:      { record: 245952203 }       # Eternal Heretic
+      solo:          { record: 3841336511 }      # Usurper
+      solo_flawless: { record: 3950599483 }      # Savior of the Deep
+
+  - id: prophecy
+    name: Prophecy
+    expansion: Free
+    goals:
+      clear:         { record: 969826320 }       # Prophecy Complete (872886548 is a legacy duplicate)
+      flawless:      { record: 2010041484 }      # Prophecy Dungeon Flawless
+      solo:          { record: 3002642730 }      # Prophecy Dungeon Solo
+      solo_flawless: { record: 3191784400 }      # Prophecy Dungeon Solo Flawless
+
+  - id: grasp-of-avarice
+    name: Grasp of Avarice
+    expansion: 30th Anniversary
+    goals:
+      clear:         { record: 4001408878 }      # Grasp of Avarice Complete
+      flawless:      { record: 2693589427 }      # Grasp of Avarice Flawless
+      solo:          { record: 678858776 }       # Grasp of Avarice Solo
+      solo_flawless: { record: 3718971745 }      # Grasp of Avarice Solo Flawless
+
+  - id: duality
+    name: Duality
+    expansion: The Witch Queen
+    goals:
+      clear:         { record: 1350388308 }      # Thoughtstealer
+      flawless:      { record: 1506696941 }      # Flawless Thoughtstealer
+      solo:          { record: 755549938 }       # Solo Thoughtstealer
+      solo_flawless: { record: 4126703847 }      # Perfected Thoughtstealer
+
+  - id: spire-of-the-watcher
+    name: Spire of the Watcher
+    expansion: The Witch Queen
+    goals:
+      clear:         { record: 1584772332 }      # Crisis Inverted
+      flawless:      { record: 1591054373 }      # Mind the Vexplosion
+      solo:          { record: 1151761978 }      # The Magnificent One
+      solo_flawless: { record: 4032136335 }      # Untarnished Grit
+
+  - id: ghosts-of-the-deep
+    name: Ghosts of the Deep
+    expansion: Lightfall
+    goals:
+      clear:         { record: 4136119953 }      # Arise
+      flawless:      { record: 4050558210 }      # Deny Death
+      solo:          { record: 3584441401 }      # Alone in the Deep
+      solo_flawless: { record: 2105117002 }      # King of the Deep
+
+  - id: warlords-ruin
+    name: Warlord's Ruin
+    expansion: Lightfall
+    goals:
+      clear:         { record: 131896889 }       # Collect the Debts of Kings, O Vengeance Mine
+      flawless:      { record: 982579018 }       # Their Blood, Not Yours, O Vengeance Mine
+      solo:          { record: 2905044529 }      # She Stood Alone, O Vengeance Mine
+      solo_flawless: { record: 238037026 }       # Become Naeem's Avatar, O Vengeance Mine
+
+  - id: vespers-host
+    name: Vesper's Host
+    expansion: The Final Shape
+    goals:
+      clear:         { record: 2944960648 }      # Vesper's Champion
+      flawless:      { record: 1141690897 }      # Flawless Networking
+      solo:          { record: 591040974 }       # Alone in the Dark
+      solo_flawless: { record: 1553599507 }      # Perfect Solitude
+
+  - id: sundered-doctrine
+    name: Sundered Doctrine
+    expansion: The Final Shape
+    goals:
+      clear:         { record: 1052417987 }      # The Sundering
+      flawless:      { record: 2384937912 }      # Undying Deity
+      solo:          { record: 2236876295 }      # Lonely Travels
+      solo_flawless: { record: 28261116 }        # Minotaur of the Labyrinth
+
+  - id: equilibrium
+    name: Equilibrium
+    expansion: The Edge of Fate
+    goals:
+      clear:         { record: 488524386 }       # Finding Balance
+      flawless:      { record: 4059453911 }      # Perfect Record
+      solo:          { record: 66379764 }        # Me And My Shadow
+      solo_flawless: { record: 1204858125 }      # To Walk Alone

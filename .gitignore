@@ -1,0 +1,28 @@
+# Secrets - .env holds the Bungie client secret and API token
+.env
+.env.*
+!.env.example
+*.tokens.json
+
+# Runtime data - the SQLite DB stores OAuth tokens; WAL mode adds -wal/-shm files
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+logs/
+*.log
+
+# Throwaway Bungie exploration
+spike/
+
+# Old docs folder for research
+docs/
+
+# Python / tooling
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.coverage

@@ -1,0 +1,447 @@
+// Draws a habitat from its data (content/habitats/habitats.yaml): sky gradient, glow,
+// stars, optional scenery, the pool of light underfoot and any trinkets on display.
+// Used by Home, the Customize preview and its thumbnails, so everything scales with
+// the stage height. It all ignores touches (taps reach whatever's underneath) except
+// displayed trinkets when given onTrinketPress.
+import { type ReactNode, useEffect } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+
+import { TrinketSprite } from '@/components/trinket-sprite';
+import type { Habitat, Trinket, TrinketDisplay } from '@/lib/api';
+
+// Used if the server has no habitats configured - the original night sky
+export const FALLBACK_HABITAT: Habitat = {
+  id: 'night-sky',
+  name: 'Night Sky',
+  unlock_level: 1,
+  unlocked: true,
+  sky: ['#1C2245', '#1B2040', '#1A1D33', '#191C2B'],
+  glow: '#82DBFF',
+  glow_secondary: '#D59DFF',
+  ground: '#82DBFF',
+  stars: '#DDE6FF',
+  bright_stars: '#FFE7B0',
+  star_opacity: 0.55,
+  decor: [],
+  decor_color: null,
+};
+
+// "#RRGGBB" or "#RRGGBBAA" -> rgba() with the given alpha (the color's own alpha is dropped)
+function rgba(hex: string, alpha: number): string {
+  const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `rgba(${n(1)}, ${n(3)}, ${n(5)}, ${alpha})`;
+}
+
+
+// The sky gradient, pinned to the bottom of its parent. Give it more height than the
+// parent if the parent grows (Home's habitat does), so growing reveals sky.
+export function HabitatSky({ habitat, height }: { habitat: Habitat; height?: number }) {
+  const stops = habitat.sky
+    .map((color, i) => `${color} ${Math.round((i / (habitat.sky.length - 1)) * 100)}%`)
+    .join(', ');
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.sky,
+        height ? { height } : StyleSheet.absoluteFill,
+        { experimental_backgroundImage: `linear-gradient(180deg, ${stops})` },
+      ]}
+    />
+  );
+}
+
+
+type StageProps = {
+  habitat: Habitat;
+  height: number;
+  dim?: boolean;
+  display?: TrinketDisplay;
+  onTrinketPress?: (trinket: Trinket) => void;
+  children?: ReactNode;
+};
+
+// The fixed-size scene pinned to the bottom of its parent: glow, stars, scenery,
+// ground light, then `children` on top
+export function HabitatStage({
+  habitat,
+  height,
+  dim = false,
+  display,
+  onTrinketPress,
+  children,
+}: StageProps) {
+  const secondary = habitat.glow_secondary ?? habitat.glow;
+  const fade = rgba(habitat.sky[habitat.sky.length - 1], 0);
+  const glow = dim
+    ? `radial-gradient(circle at 50% 62%, ${rgba(secondary, 0.1)} 0%, ${fade} 55%)`
+    : `radial-gradient(circle at 50% 62%, ${rgba(habitat.glow, 0.22)} 0%, ${rgba(secondary, 0.08)} 38%, ${fade} 68%)`;
+  const ground = `radial-gradient(circle at 50% 50%, ${rgba(habitat.ground, 0.16)} 0%, ${rgba(habitat.ground, 0.06)} 40%, ${rgba(habitat.ground, 0)} 70%)`;
+  const decorColor = habitat.decor_color ?? habitat.glow;
+  // Scenery and the ground pool scale with the stage, tuned at Home's 245
+  const k = height / 245;
+
+  return (
+    <View pointerEvents="box-none" style={[styles.stage, { height }]}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { experimental_backgroundImage: glow }]} />
+      {STARS.map((star, i) => (
+        <Star key={i} {...star} habitat={habitat} k={k} />
+      ))}
+      {habitat.decor.includes('traveler') && <Traveler k={k} />}
+      {habitat.decor.includes('motes') && <Motes color={decorColor} k={k} />}
+      {habitat.decor.includes('skyline') && <Skyline color={decorColor} k={k} />}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.ground,
+          {
+            width: 260 * k,
+            height: 260 * k,
+            bottom: (28 - 130) * k,
+            experimental_backgroundImage: ground,
+          },
+        ]}
+      />
+      {display && <TrinketSpots display={display} k={k} onPress={onTrinketPress} />}
+      {children}
+    </View>
+  );
+}
+
+
+// Where displayed trinkets sit: on the ground either side of the companion, just
+// outside its 192pt sprite frame so they never overlap. Centers are % of the stage
+// width, tuned on Home's ~358pt card (Customize lines its "+" slots up with these).
+export const SPOT_X = { right: 84, left: 16 } as const;
+export const SPOT_BOTTOM = 20;
+// The rarest tiers get a soft glow in their color
+const GLOWING = new Set(['legendary', 'exotic']);
+
+function TrinketSpots({
+  display,
+  k,
+  onPress,
+}: {
+  display: TrinketDisplay;
+  k: number;
+  onPress?: (trinket: Trinket) => void;
+}) {
+  return (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {(['left', 'right'] as const).map((spot) => {
+        const trinket = display[spot];
+        return trinket ? (
+          <TrinketSpot key={spot} trinket={trinket} x={SPOT_X[spot]} k={k} onPress={onPress} />
+        ) : null;
+      })}
+    </View>
+  );
+}
+
+function TrinketSpot({
+  trinket,
+  x,
+  k,
+  onPress,
+}: {
+  trinket: Trinket;
+  x: number;
+  k: number;
+  onPress?: (trinket: Trinket) => void;
+}) {
+  // Drawn at 3x like the companions on Home; thumbnails shrink to whole pixels
+  const scale = Math.max(1, Math.round(3 * k));
+  const w = trinket.width * scale;
+  const h = trinket.height * scale;
+  const aura = 84 * k;
+
+  return (
+    <Pressable
+      onPress={onPress ? () => onPress(trinket) : undefined}
+      disabled={!onPress}
+      pointerEvents={onPress ? 'auto' : 'none'}
+      hitSlop={10}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${trinket.name}, ${trinket.rarity_name}`}
+      style={[
+        styles.trinket,
+        { left: `${x}%`, marginLeft: -w / 2, bottom: SPOT_BOTTOM * k, width: w, height: h },
+      ]}>
+      {GLOWING.has(trinket.rarity) && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.aura,
+            {
+              width: aura,
+              height: aura,
+              left: (w - aura) / 2,
+              top: (h - aura) / 2,
+              experimental_backgroundImage: `radial-gradient(circle at 50% 50%, ${rgba(trinket.color, 0.38)} 0%, ${rgba(trinket.color, 0)} 62%)`,
+            },
+          ]}
+        />
+      )}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.trinketShadow,
+          { width: w * 0.8, height: Math.max(3, 6 * k), left: w * 0.1, bottom: -3 * k },
+        ]}
+      />
+      <TrinketSprite trinket={trinket} scale={scale} />
+      {trinket.rarity === 'exotic' && (
+        <>
+          <Glint x={-6 * k} y={4 * k} delay={0} k={k} />
+          <Glint x={w + 2 * k} y={14 * k} delay={600} k={k} />
+          <Glint x={w - 4 * k} y={-6 * k} delay={1200} k={k} />
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+function Glint({ x, y, delay, k }: { x: number; y: number; delay: number; k: number }) {
+  const reduceMotion = useReducedMotion();
+  const opacity = useSharedValue(reduceMotion ? 0.7 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    opacity.value = withDelay(
+      delay,
+      withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true),
+    );
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const size = Math.max(2, Math.round(3 * k));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.glint, { left: x, top: y, width: size, height: size }, style]}
+    />
+  );
+}
+
+
+// Hand-placed so the sky looks composed, not random. x/y are % of the stage;
+// negative y sits above it and only shows when Home's habitat grows.
+const STARS: StarSpec[] = [
+  { x: 14, y: -22, size: 2 },
+  { x: 44, y: -30, size: 3, twinkle: 1800 },
+  { x: 82, y: -14, size: 2 },
+  { x: 62, y: -40, size: 2 },
+  { x: 8, y: 14, size: 3, twinkle: 0 },
+  { x: 22, y: 36, size: 2 },
+  { x: 16, y: 70, size: 2, twinkle: 1400 },
+  { x: 34, y: 10, size: 2 },
+  { x: 70, y: 12, size: 3, twinkle: 700 },
+  { x: 86, y: 28, size: 2 },
+  { x: 91, y: 62, size: 3, twinkle: 2100 },
+  { x: 78, y: 78, size: 2 },
+  { x: 58, y: 6, size: 2 },
+  { x: 5, y: 46, size: 2 },
+];
+
+type StarSpec = { x: number; y: number; size: number; twinkle?: number };
+
+function Star({ x, y, size, twinkle, habitat, k }: StarSpec & { habitat: Habitat; k: number }) {
+  const reduceMotion = useReducedMotion();
+  const opacity = useSharedValue(habitat.star_opacity);
+
+  useEffect(() => {
+    opacity.value = habitat.star_opacity;
+    if (twinkle === undefined || reduceMotion) return;
+    opacity.value = withDelay(
+      twinkle,
+      withRepeat(
+        withTiming(habitat.star_opacity * 0.2, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+        -1,
+        true,
+      ),
+    );
+  }, [twinkle, reduceMotion, habitat.star_opacity]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const px = Math.max(1, Math.round(size * Math.min(1, k + 0.2)));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.star,
+        {
+          left: `${x}%`,
+          top: `${y}%`,
+          width: px,
+          height: px,
+          backgroundColor: size > 2 ? habitat.bright_stars : habitat.stars,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+
+// A pixel city along the bottom - blocky towers with a few lit windows. Heights are
+// fractions of the stage; the tall middle-left one is the Tower itself.
+const BUILDINGS = [
+  { x: 0, w: 9, h: 0.16 },
+  { x: 8, w: 7, h: 0.24, lit: [[2, 4]] },
+  { x: 14, w: 10, h: 0.19 },
+  { x: 23, w: 6, h: 0.33, lit: [[1, 3], [3, 8]] },
+  { x: 28, w: 8, h: 0.42, lit: [[2, 5], [4, 12], [2, 18]] },
+  { x: 35, w: 5, h: 0.27 },
+  { x: 62, w: 7, h: 0.22, lit: [[3, 6]] },
+  { x: 68, w: 9, h: 0.3, lit: [[2, 9], [5, 4]] },
+  { x: 76, w: 6, h: 0.18 },
+  { x: 81, w: 8, h: 0.26, lit: [[3, 7]] },
+  { x: 88, w: 12, h: 0.15 },
+];
+const WINDOW = '#FFD27A';
+
+function Skyline({ color, k }: { color: string; k: number }) {
+  const pixel = Math.max(2, Math.round(3 * k));
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {BUILDINGS.map((b, i) => (
+        <View
+          key={i}
+          style={[
+            styles.building,
+            { left: `${b.x}%`, width: `${b.w}%`, height: `${b.h * 100}%`, backgroundColor: color },
+          ]}>
+          {b.lit?.map(([wx, wy], j) => (
+            <View
+              key={j}
+              style={{
+                position: 'absolute',
+                left: wx * pixel,
+                top: wy * pixel,
+                width: pixel,
+                height: pixel,
+                backgroundColor: WINDOW,
+                opacity: 0.85,
+              }}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Traveler({ k }: { k: number }) {
+  const d = 64 * k;
+  return (
+    <View pointerEvents="none" style={[styles.traveler, { width: d * 2.2, height: d * 2.2 }]}>
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            experimental_backgroundImage:
+              'radial-gradient(circle at 50% 50%, rgba(255, 244, 224, 0.28) 0%, rgba(255, 244, 224, 0) 62%)',
+          },
+        ]}
+      />
+      <View
+        style={{
+          width: d,
+          height: d,
+          borderRadius: d / 2,
+          experimental_backgroundImage: 'linear-gradient(135deg, #FFF9EF 0%, #E9DFD8 55%, #B9AEC2 100%)',
+        }}
+      />
+    </View>
+  );
+}
+
+const MOTES = [
+  { x: 12, y: 78, delay: 0 },
+  { x: 26, y: 60, delay: 1400 },
+  { x: 38, y: 86, delay: 700 },
+  { x: 64, y: 72, delay: 2100 },
+  { x: 74, y: 90, delay: 300 },
+  { x: 86, y: 64, delay: 1700 },
+  { x: 50, y: 92, delay: 2600 },
+  { x: 92, y: 84, delay: 1000 },
+];
+
+function Motes({ color, k }: { color: string; k: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {MOTES.map((m, i) => (
+        <Mote key={i} {...m} color={color} k={k} />
+      ))}
+    </View>
+  );
+}
+
+function Mote({ x, y, delay, color, k }: { x: number; y: number; delay: number; color: string; k: number }) {
+  const reduceMotion = useReducedMotion();
+  const t = useSharedValue(reduceMotion ? 0.4 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    t.value = withDelay(delay, withRepeat(withTiming(1, { duration: 4200, easing: Easing.linear }), -1, false));
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rise = 70 * k;
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.sin(t.value * Math.PI) * 0.9,
+    transform: [{ translateY: -t.value * rise }, { translateX: Math.sin(t.value * 6) * 4 * k }],
+  }));
+  const size = Math.max(2, Math.round(3 * k));
+
+  return (
+    <Animated.View
+      style={[
+        styles.mote,
+        { left: `${x}%`, top: `${y}%`, width: size, height: size, backgroundColor: color },
+        style,
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  sky: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  stage: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  ground: { position: 'absolute', transform: [{ scaleY: 0.2 }] },
+  star: { position: 'absolute' },
+  building: { position: 'absolute', bottom: 0 },
+  // Top-left: the top-right corner belongs to Home's Customize badge
+  traveler: {
+    position: 'absolute',
+    top: '2%',
+    left: '2%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mote: { position: 'absolute' },
+  trinket: { position: 'absolute' },
+  aura: { position: 'absolute', borderRadius: 999 },
+  trinketShadow: {
+    position: 'absolute',
+    borderRadius: 999,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+  },
+  glint: { position: 'absolute', backgroundColor: '#FFF4C8' },
+});
