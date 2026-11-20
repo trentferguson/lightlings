@@ -65,7 +65,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # No .expo/types in CI (expo start generates them); the casts in the app don't
-      # depend on them, so the check is the same as locally
+      # expo start generates expo-env.d.ts (gitignored) - it pulls in Expo's types for
+      # CSS/asset imports, so write it here. .expo/types (typed routes) isn't needed:
+      # the app's hrefs are cast and pass without it.
+      - name: Write expo-env.d.ts
+        run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
+
       - name: Typecheck
         run: npx tsc --noEmit
