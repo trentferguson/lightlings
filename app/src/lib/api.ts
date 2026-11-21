@@ -277,6 +277,9 @@ export type CompanionData = {
   height: number;
   palette: string[];
   frames: { name: string; rows: string[] }[];
+  // How long each idle frame shows (ms): one for all, or one per idle frame.
+  // companion.yaml `idle_ms`, default 550
+  idle_ms?: number | number[];
   variants: CompanionVariant[];
   // Speech lines by event (shared pool + its own). Templates use {activity} / {goal}.
   lines: Partial<Record<LineEvent, string[]>>;

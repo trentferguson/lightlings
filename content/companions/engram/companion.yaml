@@ -1,8 +1,8 @@
 # Engram critter - a floating, faceted gem. Its color variants are the loot
 # rarity tiers, from Common (the original white) up to Exotic gold.
-#
-# Drawn as flat 2D facets rather than voxels: a gem needs crisp flat faces,
-# which voxels turn into noisy steps at this size.
+
+# Art Credit - Trent Ferguson (@Kwestionmark)
+
 
 name: Engram
 unlock_level: 10
@@ -54,7 +54,6 @@ variants:
 
 specialty: [lost-sector, lost-sector-master]
 
-# Traits: its rules (see docs/guides/companions.md). The first is its signature.
 traits:
   - id: loot-goblin
     name: Loot goblin
@@ -65,8 +64,6 @@ traits:
     effect: { bond_multiplier: 1.25 }
 
 # Personality: an earnest little loot gremlin, obsessed with drops and rarity.
-# Mixed in with the shared lines in ../lines.yaml - see that file for the events
-# and {placeholders}.
 lines:
   perk:
     - "{activity}! Lost sectors are basically loot piñatas!"

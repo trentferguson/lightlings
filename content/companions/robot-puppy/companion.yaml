@@ -1,0 +1,10 @@
+# Robot Puppy - a loyal, eager little Exo-style pup with a teal visor (WIP)
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
+
+name: Robot Puppy
+unlock_level: 1   # TEMP for testing - set back to 35
+frame_size: [64, 64]
+frames: [idle, idle, blink]
+
+specialty: [mission]

@@ -1,0 +1,11 @@
+# Wolf - a quiet, patient hunter (WIP)
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
+
+name: Wolf
+unlock_level: 1   # TEMP for testing - set back to 45
+frame_size: [64, 64]
+frames: [idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, blink]
+idle_ms: [1100, 1100, 1100, 1100, 90, 110, 90, 90, 90, 110, 90]
+
+specialty: [solo-op]

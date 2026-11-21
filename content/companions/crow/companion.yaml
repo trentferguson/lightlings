@@ -1,20 +1,21 @@
-# Crow - a sleek slate-blue bird with a faintly glowing eye.
-# Slate rather than true black so it stays visible on a dark background.
+# Crow - a charcoal bird with a sharp yellow eye.
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Crow
 unlock_level: 20
 frame_size: [64, 64]
-frames: [idle, idle, blink, hop]
+frames: [idle, idle, blink]
 
 variants:
   - id: ember
     name: Ember
     bond_level: 4
     colors:
-      "#55628A": "#8A4A4A"   # wing sheen -> warm red
-      "#3D4766": "#663636"
-      "#2B334C": "#4C2626"
-      "#A8F0FF": "#FFB347"   # eye glow -> orange
+      "#81747F": "#B0604F"   # feathers -> warm red, lightest to darkest
+      "#554A52": "#7E3E36"
+      "#3F363B": "#5E2E2A"
+      "#FEEE04": "#FFA53A"   # eye -> orange
 
 specialty: [dungeon]
 
@@ -37,8 +38,7 @@ traits:
     when: { hour: [22, 4] }
     effect: { bond_multiplier: 1.2 }
 
-# Personality: dry, sardonic, secretly impressed. Mixed in with the shared lines
-# in ../lines.yaml - see that file for the events and {placeholders}.
+# Personality: dry, sardonic, secretly impressed.
 lines:
   perk:
     - "{activity}. Alone. As it should be."

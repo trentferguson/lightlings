@@ -1,58 +1,41 @@
 # Chicken - the starter companion.
-#
-# sheet.png is a horizontal strip of frames, each frame_size pixels, in the
-# order listed under `frames`. Repeat a name for multi-frame animations.
-#   idle  - looped (required)
-#   blink - flashed every few seconds (optional)
-#   hop   - shown during celebrations (optional)
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Chicken
 unlock_level: 1
 frame_size: [64, 64]
-frames: [idle, idle, blink, hop]
+frames: [idle, idle, blink]
 
-# Color variants: map original colors (from sheet.png) to new ones. Map all three
-# shades of a color (top / left / right faces) so the 3D shading survives.
+
 variants:
   - id: golden
     name: Golden
     bond_level: 3
     colors:
-      "#FFFFFF": "#FFE9A8"   # feathers
-      "#E8E2D5": "#F2CF72"
-      "#C9C0AE": "#D4A743"
-      "#E4D6BC": "#F2D27E"   # wing
-      "#C7B593": "#D9AD52"
-      "#A38F6C": "#B3832F"
-      "#F4EFE6": "#FBDF95"   # tail
-      "#D9D0BF": "#E6C063"
-      "#B8AD97": "#C59A3E"
-      "#B9AF9E": "#C9A050"   # closed eyelid
+      "#FDF1DE": "#FFE9A8"   # feathers, lightest to darkest
+      "#F1DCC3": "#F2CF72"
+      "#CCB7A1": "#D4A743"
+      "#A58B72": "#B3832F"
+      "#967E67": "#9A6B22"
   - id: void
     name: Void
     bond_level: 6
     colors:
-      "#FFFFFF": "#5B5566"   # feathers
-      "#E8E2D5": "#47424F"
-      "#C9C0AE": "#36323D"
-      "#E4D6BC": "#4C4757"   # wing
-      "#C7B593": "#3A3643"
-      "#A38F6C": "#2A2731"
-      "#F4EFE6": "#55505F"   # tail
-      "#D9D0BF": "#433E4B"
-      "#B8AD97": "#322E39"
-      "#B9AF9E": "#4A4553"   # closed eyelid
-      "#F0574A": "#B48CFF"   # comb + wattle
-      "#D23F33": "#8F63E8"
-      "#A82E25": "#6A43B8"
+      "#FDF1DE": "#5B5566"   # feathers, lightest to darkest
+      "#F1DCC3": "#4C4757"
+      "#CCB7A1": "#3E3A47"
+      "#A58B72": "#36323D"
+      "#967E67": "#2F2B36"
+      "#FA6841": "#B48CFF"   # comb + wattle
+      "#D44329": "#9068E0"
+      "#B2301B": "#6E48B8"
 
-# The starter is the one all-rounder: it counts as a specialist on every expedition
+# All-around for initial starter companion
 specialty: any
 
-# Traits: its rules (see docs/guides/companions.md). The first is its signature.
-# Only the strongest trait that fits applies to a run.
+
 traits:
-  # Stacks with the deathless bonus: 1.25 x 1.2 = 1.5x for a deathless run
   - id: plays-it-safe
     name: Plays it safe
     description: Extra Bond from deathless runs
@@ -61,7 +44,6 @@ traits:
     when: { deathless: true }
     effect: { bond_multiplier: 1.2 }
 
-  # From the run's PGCR; needs 20+ kills. A casual run is ~10-15% melee.
   - id: peck
     name: Peck
     description: Extra Bond when a quarter of your kills are melee kills
@@ -78,8 +60,7 @@ traits:
     when: { after_wipe: true }
     effect: { bond_multiplier: 1.25 }
 
-# Personality: goofy, enthusiastic, very much a chicken. Mixed in with the shared
-# lines in ../lines.yaml - see that file for the events and {placeholders}.
+# Personality: goofy, enthusiastic, very much a chicken.
 lines:
   perk:
     - "Not a single feather lost in {activity}! Safety first. BAWK."

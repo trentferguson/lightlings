@@ -1,6 +1,12 @@
 # Lightlings
 
-A Destiny 2 solo completion tracker: a self-hosted FastAPI backend that syncs with the Bungie API, plus an Expo (React Native) iPhone app. Completing content earns XP that levels up a Ghost-style companion. Single user, just for fun. Full design brief lives in `docs/BRIEF.md` (local only, gitignored).
+A cozy Destiny 2 companion app with a content checklist built in. A FastAPI backend syncs with the Bungie API; an Expo (React Native) iPhone app shows it. Two progressions run side by side:
+- **The checklist** (one-time completions) earns **player XP and level**, which unlocks companions and habitats.
+- **Playing with a companion** (every run, plus wishes, bounties and expeditions) earns that companion **Bond**, which unlocks skins and traits and leads to prestige.
+
+Collections (trinkets, seals and titles) sit on top of both.
+
+Today it's self-hosted for one user. A hosted, multi-user App Store release is planned; see `docs/hosting-plan.md`, `docs/hosting-review.md` and `docs/release-plan.md`. The original brief, `docs/BRIEF.md`, predates the pivot from a solo tracker, so read it as history. The whole `docs/` folder is gitignored, so it exists only on this PC.
 
 **Adding content** (activities, companions, dialogue, habitats, wishes, bounties, expeditions, trinkets, seals): follow the step-by-step guides in `docs/guides/` - keep them up to date when a content format changes. Pricing rules: `docs/other/balance.md`.
 
@@ -15,7 +21,7 @@ A Destiny 2 solo completion tracker: a self-hosted FastAPI backend that syncs wi
 
 ```
 lightlings/
-├── content/                    # Hand-curated catalog YAML (source of truth for what exists)
+├── content/                    # Catalog YAML (content/*.yaml) + game config in subfolders (companions, bond, wishes...)
 ├── lightlings/       # Backend (layout mirrors homescreen-hero)
 │   ├── core/
 │   │   ├── config/             # Env-based config (LL_* vars, _FILE secrets, .env)
@@ -28,9 +34,13 @@ lightlings/
 │   │   ├── matcher.py          # raw facts + manual_checks + catalog -> completions
 │   │   ├── progress.py         # View building (content views, feed, unseen, XP)
 │   │   ├── progression.py      # XP -> level curve (100% of the catalog = level 50)
-│   │   └── scheduler.py        # Background sync (APScheduler)
+│   │   ├── scheduler.py        # Background sync (APScheduler)
+│   │   ├── companions.py, companion_state.py, traits.py, habitats.py   # the companion layer
+│   │   ├── bond.py, wishes.py, bounties.py, expeditions.py             # Bond and its sources
+│   │   ├── trinkets.py, triumphs.py, celebrations.py                   # collections + celebrations
+│   │   └── demo.py             # Demo account seeding and simulated runs
 │   ├── web/                    # FastAPI app, routers, schemas, token auth dep
-│   └── __main__.py             # CLI: catalog | auth | status | sync | progress | check | uncheck
+│   └── __main__.py             # CLI (see Common Commands)
 ├── app/                        # Expo app (src/app = routes, src/components, src/lib/api.ts)
 ├── tests/
 ├── spike/                      # Throwaway Bungie exploration (gitignored)
@@ -39,7 +49,7 @@ lightlings/
 
 ## Architecture
 
-Three layers, each written by exactly one step:
+**The checklist** (tracking) has three layers, each written by exactly one step:
 1. **Catalog** (`content`, `goals`) — parsed from `content/*.yaml` once per process and written into a database when its stored hash (`meta.catalog_hash`) differs (`core/ready.py`). Renaming an id needs a `renames:` entry (see `docs/guides/activities.md`).
 2. **Raw Bungie facts** (`record_states`, `activity_runs`, `characters`, `bungie_account`) — written only by sync.
 3. **Completions** — fully derived by the matcher from raw facts + `manual_checks` + catalog, then diffed into the table. Never written directly.
@@ -51,15 +61,15 @@ Three layers, each written by exactly one step:
 - First-sync completions are flagged `before_tracking` (count for XP, hidden from the recent feed).
 - API-found completions start `seen_at = NULL` until the app acknowledges them (`POST /api/completions/seen`).
 
-**Companions, Bond, bounties, wishes** (the game layer):
+**The companion game**, derived on top of the same raw facts:
 - Companions are sprite folders in `content/companions/` (see its README). They unlock by **player level**; their color variants unlock by that companion's **Bond level**.
 - App: on Home, tapping the companion's **name** (with its swap chip) opens the companion picker (`app/src/components/companion-sheet.tsx`, an in-screen bottom sheet) - it only picks *which* companion. The **Customize** button beside it opens `app/src/app/customize.tsx` (a full page), where looks, habitat and trinkets are chosen. Each companion remembers its last look (`companion_looks` preference); `PUT /api/companions/active` without `variant_id` restores it.
 - Names: companions can be renamed on Customize (pencil by the name; `companion_names` preference, `PUT /api/companions/{id}/name`, max 16 chars, blank = back to the default). The YAML `name` is the **species**; anything shown to the user uses `display_name()` / `display_names()` (`core/companions.py`) - the API's `name` is the display name and `species` the YAML one. Expedition reports keep the name they were written with.
 - Habitats (the scene a companion lives in): pure data in `content/habitats/habitats.yaml` - sky gradient, glow, stars, and `decor` from a small set the app knows how to draw (`skyline`, `traveler`, `motes`; adding a new kind means code in `app/src/components/habitat-scene.tsx` + `DECOR` in `core/habitats.py`). Unlock by **player level**; per companion (`companion_habitats` preference, `PUT /api/companions/{id}/habitat`). The first level-1 habitat is the default.
 - **Player XP = one-time goal completions** (the tracker). **Bond = repeatable play**: every completed run of a tracked PvE activity earns Bond for whichever companion was equipped *when the run happened* (`companion_equips` timeline), plus claimed bounty rewards and granted wishes. Completions do NOT feed Bond (no double-dipping).
-- Bond per run = category base XP × bonuses (solo, deathless, first-this-week, personal best; joined-midway halves) × the equipped companion's strongest matching **trait** (tagged `perk`, the old name). Traits boost Bond only, never player XP. Rules and curve in `content/bond/bond.yaml`. Only runs after `tracking_started_at` earn Bond; earlier runs still set personal-best times.
-- Traits (`core/traits.py`, `traits:` in companion.yaml; design: `docs/other/traits-design.md`): small rules, "when `hook`, if `when` conditions, then `effect`", from fixed menus (`CONDITIONS`, `EFFECTS`) the loader validates. Only the `run` hook exists so far (`bond_multiplier`). The first trait is the signature (its `loves` is the picker chip); later ones unlock by `min_bond` (highest Bond ever) or `prestige`, and only boost runs from after they unlocked (`_BondClock` in `core/bond.py`). At most one trait applies per run, the strongest. Conditions can read streaks, failed attempts and local time (`LL_TIMEZONE`), so `run_awards` walks failed runs too. Playstyle conditions (`precision_share`, `melee_share`, `ability_share`) read the run's PGCR kill breakdown (`activity_runs.pgcr_stats`), so sync fetches PGCRs for every post-tracking Bond run (`bond_run_filter`), not just catalog ones. Perks no longer exist. The YAML key is `hook:`, never `on:` (YAML parses a bare `on` as true).
-- Expedition **specialty** is its own companion.yaml field (`specialty: [dungeon]`, or `any` for the all-rounder Chicken), not derived from traits.
+- Bond per run = category base XP × bonuses (solo, deathless, first-this-week, personal best; joined-midway halves) × the equipped companion's strongest matching **trait**. Traits replaced the old perks, but the API and run tags still say `perk`. Traits boost Bond only, never player XP. Rules and curve in `content/bond/bond.yaml`. Only runs after `tracking_started_at` earn Bond; earlier runs still set personal-best times.
+- Traits (`core/traits.py`, `traits:` in companion.yaml; design: `docs/other/traits-design.md`): small rules, "when `hook`, if `when` conditions, then `effect`", from fixed menus (`CONDITIONS`, `EFFECTS`) the loader validates. Only the `run` hook exists so far (`bond_multiplier`). The first trait is the signature (its `loves` is the picker chip); later ones unlock by `min_bond` (highest Bond ever) or `prestige`, and only boost runs from after they unlocked (`_BondClock` in `core/bond.py`). At most one trait applies per run, the strongest. Conditions can read streaks, failed attempts and local time (`LL_TIMEZONE`), so `run_awards` walks failed runs too. Playstyle conditions (`precision_share`, `melee_share`, `ability_share`) read the run's PGCR kill breakdown (`activity_runs.pgcr_stats`), so sync fetches PGCRs for every post-tracking Bond run (`bond_run_filter`), not just catalog ones. The YAML key is `hook:`, never `on:` (YAML parses a bare `on` as true).
+- Expedition **specialty** is its own companion.yaml field (`specialty: [dungeon]`, or `any` for an all-rounder), separate from traits.
 - Weekly bounties: `content/bounties/bounties.yaml`. A seeded-random set per Destiny week (Tue 17:00 UTC), so only claims are stored. Progress counts this week's completed runs by activity mode or catalog content.
 - Wishes (the daily mechanic): `content/wishes/wishes.yaml`. The companion has one wish at a time; granting it (small Bond, ~40-60) makes the next one immediately, up to `daily_limit` (7) a day; the chain restarts at the daily reset (17:00 UTC). The app draws the day as a constellation (`app/src/components/wish-constellation.tsx`, one star per wish, left to right) that fills in as wishes are granted. Wish N is a seeded pick by (day, N), never the same twice in a row; only grants are stored (`wish_claims`). A wish only counts runs that *finished* after it was made (`period + time_played`), so one session can't fulfil a whole chain.
 - Expeditions: `content/expeditions/expeditions.yaml`, logic in `core/expeditions.py`. Benched companions (never the equipped one) go on a daily board of offers (seeded by day; destinations = content you'd completed by that day's reset). Success chance = type base + extra companions + average Bond + specialties (`specialty:` in companion.yaml; `any` = generalist), rolled and stored with the report **at send**, revealed only once back. Return time is derived: real time minus `run_speedup_minutes` per tracked run since sending, capped at `max_speedup`. Away companions can't be equipped (`away_until`); once back they're free even before the report is collected. Bond credits to every companion on it when **collected**.
@@ -113,8 +123,13 @@ Swagger UI: `http://localhost:8000/docs`
 
 ## Code Style
 
+### Comments (Python and app)
+- **Only comment when it's truly needed**: a non-obvious *why*, a gotcha, a workaround, or a constraint the code can't express. Don't narrate what the code does, restate a name, or label sections.
+- **Single-line by default.** Use a multi-line comment only when the reason can't fit in one line. Never use a comment block where a clearer name would do.
+- Applies to new and changed code. Don't rewrite existing comments unless you're already editing that code.
+
 ### Python
-- **Prefer `#` comments over docstrings.** Comments explain *why*, not *what*.
+- **Prefer `#` comments over docstrings.**
 - Type hints, modern syntax (`X | None`, `dict[...]`); Ruff enforces `E, W, F, I, UP, B, SIM` (pinned in `pyproject.toml`).
 - Store datetimes as **naive UTC** via `db.base.utcnow()`; API schemas serialize them with a `Z` suffix (`UtcDatetime`).
 - Sessions don't autoflush — `db.flush()` before querying rows added in the same session.

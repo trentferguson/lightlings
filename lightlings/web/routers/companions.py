@@ -86,6 +86,7 @@ def _view(
         "height": companion.height,
         "palette": companion.palette,
         "frames": companion.frames,
+        "idle_ms": companion.idle_ms,
         "variants": variant_views(companion, bond),
         "lines": companion.lines,
         # Its traits, in YAML order (the first is its signature), each with whether it's

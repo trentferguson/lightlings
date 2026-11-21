@@ -1,16 +1,12 @@
 # Falcon - a proud little bird of prey with a purple-slate back and a cream chest.
-# Fast and fierce: it loves a quick run and a new personal best.
-#
-# Commissioned art (55x64), centred in 64x64 frames. Bob, blink, hop and happy
-# (^ eyes + blush) were edited from the single idle piece.
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Falcon
 unlock_level: 5   # TEMP for testing - set back to 30
 frame_size: [64, 64]
 frames: [idle, idle, blink, hop, happy]
 
-# Back + wings are three shades (top / left / right). Some skins also move the
-# cream chest (four shades) so the whole bird changes.
 variants:
   - id: peregrine
     name: Peregrine
@@ -45,7 +41,6 @@ variants:
 # Strike missions: campaign Legendary and exotic missions
 specialty: [mission-legendary, exotic-mission]
 
-# Traits: its rules (see docs/guides/companions.md). The first is its signature.
 traits:
   - id: stoop
     name: Stoop
@@ -63,7 +58,6 @@ traits:
     when: { personal_best: true }
     effect: { bond_multiplier: 1.25 }
 
-  # From the run's PGCR; needs 20+ kills. A casual run is ~20% precision.
   - id: deadeye
     name: Deadeye
     description: Extra Bond when 40% of your kills are precision kills
@@ -72,9 +66,7 @@ traits:
     when: { precision_share: 0.4 }
     effect: { bond_multiplier: 1.2 }
 
-# Personality: proud, intense, a bit of a show-off about speed - but a softie
-# underneath. Mixed in with the shared lines in ../lines.yaml - see that file
-# for the events and {placeholders}.
+# Personality: proud, intense, a bit of a show-off about speed - but a softie underneath
 lines:
   perk:
     - "{activity}, in and out. That's how a falcon hunts."
