@@ -104,6 +104,8 @@ class CompanionDef(BaseModel):
     @field_validator("traits")
     @classmethod
     def _check_traits(cls, traits: list[TraitDef]) -> list[TraitDef]:
+        for trait in traits:
+            _validate_lines({"perk": trait.lines})
         return check_unique_ids(traits)
 
     @field_validator("idle_ms")

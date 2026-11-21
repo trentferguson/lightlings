@@ -1,4 +1,4 @@
-# Robot Puppy - a loyal, eager little Exo-style pup with a teal visor (WIP)
+# Robot Puppy - a loyal, eager little Exo-style pup with a teal visor.
 
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
@@ -8,3 +8,78 @@ frame_size: [64, 64]
 frames: [idle, idle, blink]
 
 specialty: [mission]
+
+traits:
+  - id: fetch
+    name: Fetch!
+    description: Extra Bond when you run the same activity again
+    loves: Running it back
+    hook: run
+    when: { same_activity_again: true }
+    effect: { bond_multiplier: 1.2 }
+    lines:
+      - "AGAIN! Throw {activity} again!! *tail.exe whirring*"
+      - "{activity} AGAIN?! Best. Game. Ever."
+      - "I fetched {activity}! Throw it! Throw it again!"
+
+  # Fires once per return from a break, so it's allowed past the every-run ceiling
+  - id: youre-home
+    name: You're home!
+    description: Double Bond on your first run after 3+ days away
+    min_bond: 5
+    hook: run
+    when: { days_away: 3 }
+    effect: { bond_multiplier: 2.0 }
+    lines:
+      - "YOU'RE BACK!! I waited by the door the WHOLE time!"
+      - "I missed you SO much. *happy beeping* Welcome home!"
+      - "*whirr whirr* You came home! And we did {activity}!"
+
+  # The bonus counts every run today: x1.2 on the 2nd, x1.25 from the 3rd
+  - id: zoomies
+    name: Zoomies
+    description: Extra Bond from your 2nd run of the day on, growing with each run
+    min_bond: 10
+    hook: run
+    when: { runs_today: 2 }
+    effect: { bond_multiplier: 1.1 }
+    stacks: { per: runs_today, max: 1.25 }
+    lines:
+      - "One more?! ONE MORE! *zoom zoom zoom*"
+      - "Ran {activity} and I'm not tired AT ALL. *fans spinning*"
+      - "ZOOMIES ENGAGED. Nothing can stop us now!"
+
+# Personality: an eager good boy, all puppy energy with the odd robot whirr or glitch.
+lines:
+  completion:
+    - "{goal} on {activity}!! You're the best Guardian EVER."
+    - "*tail.exe overclocking* {goal}! On {activity}! WOW!"
+  personal_best:
+    - "New best on {activity}! You go zoom! I go zoom too!"
+  solo_deathless:
+    - "Solo, no deaths, {activity}! Good Guardian!! Best!!"
+  solo:
+    - "Just us in {activity}! Best team! Best team!"
+  deathless:
+    - "Nobody fell down in {activity}! *proud beep*"
+  run:
+    - "We did {activity}! What's next? Can we go again?"
+    - "{activity} was SO fun. Is it time for more? It's time for more."
+  wish_ready:
+    - "It came true!! Can I have it? Please? *big visor eyes*"
+  friend_away:
+    - "{friend} went on a trip without me. I'm guarding their bed."
+  idle:
+    - "*whirr* Is it walk time? It's always walk time."
+    - "I chased my tail for an hour. I think I'm winning."
+    - "Do Ghosts play fetch? I bet Ghosts play fetch."
+    - "My visor fogged up. I got too excited. About nothing."
+    - "Sit. Stay. I'm practicing for when you say them."
+  pet:
+    - "*happy beeping*"
+    - "*tail.exe: maximum wag*"
+    - "More pets please. Error: pets insufficient."
+    - "Good human! Wait, that's my line."
+  asleep:
+    - "*whirr...* chasing... the Traveler... zzz"
+    - "Low power mode... still... a good boy... zzz"

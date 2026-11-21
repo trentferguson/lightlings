@@ -36,6 +36,7 @@ specialty: any
 
 
 traits:
+  # The starter's signature fires often, so new players see traits working early
   - id: plays-it-safe
     name: Plays it safe
     description: Extra Bond from deathless runs
@@ -43,28 +44,37 @@ traits:
     hook: run
     when: { deathless: true }
     effect: { bond_multiplier: 1.2 }
+    lines:
+      - "Not a single feather lost in {activity}! Safety first. BAWK."
+      - "Zero deaths in {activity}. This chicken approves."
+
+  # In your own time zone (LL_TIMEZONE)
+  - id: roosters-call
+    name: Rooster's call
+    description: Extra Bond from runs started between 5am and 9am
+    min_bond: 5
+    hook: run
+    when: { hour: [5, 9] }
+    effect: { bond_multiplier: 1.25 }
+    lines:
+      - "COCK-A-DOODLE-DOO! Morning {activity}! Best way to wake up!"
+      - "Up with the sun for {activity}! Bawk! The early bird gets the loot."
+      - "Dawn patrol! {activity} before breakfast. I'm so proud."
 
   - id: peck
     name: Peck
     description: Extra Bond when a quarter of your kills are melee kills
-    min_bond: 5
-    hook: run
-    when: { melee_share: 0.25 }
-    effect: { bond_multiplier: 1.2 }
-
-  - id: mother-hen
-    name: Mother hen
-    description: Extra Bond when you clear something you wiped on
     min_bond: 10
     hook: run
-    when: { after_wipe: true }
+    when: { melee_share: 0.25 }
     effect: { bond_multiplier: 1.25 }
+    lines:
+      - "Peck peck PECK! You punched {activity} into next week!"
+      - "So much melee in {activity}! You fight like a chicken. Compliment."
+      - "Up close and personal in {activity}! Bawk! Pecking order: us."
 
 # Personality: goofy, enthusiastic, very much a chicken.
 lines:
-  perk:
-    - "Not a single feather lost in {activity}! Safety first. BAWK."
-    - "Zero deaths in {activity}. This chicken approves."
   completion:
     - "BAWK! {goal} on {activity}! BAWK!"
   personal_best:

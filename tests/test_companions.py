@@ -109,6 +109,17 @@ def test_speech_lines(tmp_path):
         with pytest.raises(ValueError, match=problem):
             _load_one(make_companion(tmp_path, name, extra=f"lines:\n  {lines}\n"))
 
+    # A trait's own lines (said after a run it boosted) follow the 'perk' placeholders
+    def trait(lines: str) -> str:
+        return ("traits:\n  - id: fetch\n    name: Fetch\n    description: d\n    hook: run\n"
+                "    when: { same_activity_again: true }\n"
+                f"    effect: {{ bond_multiplier: 1.2 }}\n    lines: {lines}\n")
+
+    fetch = _load_one(make_companion(tmp_path, "fetcher", extra=trait('["Again, {activity}!"]')))
+    assert fetch.traits[0].lines == ["Again, {activity}!"]
+    with pytest.raises(ValueError, match="goal"):
+        _load_one(make_companion(tmp_path, "goaly", extra=trait('["{goal} again!"]')))
+
     # A broken shared file is ignored, not fatal
     broken = tmp_path / "broken"
     broken.mkdir()

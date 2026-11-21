@@ -22,6 +22,20 @@ EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
 }
 # The ceiling for a growing (`stacks`) Bond trait
 MAX_STACKED_BOND = 1.3
+# The every-run ceiling exists so one companion doesn't make the rest feel wasted. A trait
+# that can only fire once in a while may pay more: condition -> (the least value that
+# makes it rare, the higher ceiling). days_away 3+ is one run per return from a break.
+OCCASIONAL_BOND = {"days_away": (3, 2.0)}
+
+
+def effect_range(trait: TraitDef) -> tuple[float, float]:
+    low, high = EFFECTS[trait.hook][trait.effect_kind]
+    if trait.effect_kind == "bond_multiplier" and not trait.stacks:
+        for condition, (rare_from, ceiling) in OCCASIONAL_BOND.items():
+            value = trait.when.get(condition)
+            if value is not None and value >= rare_from:
+                high = max(high, ceiling)
+    return low, high
 
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -228,6 +242,8 @@ class TraitDef(BaseModel):
     # ...or after this many prestiges
     prestige: int = 0
     stacks: StacksDef | None = None
+    # What the companion says after a run this trait boosted; none = its shared `perk` lines
+    lines: list[str] = []
 
     @field_validator("hook")
     @classmethod

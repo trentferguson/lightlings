@@ -68,6 +68,7 @@ def _trait_view(trait: TraitDef, bond: BondInfo) -> dict:
         "min_bond": trait.min_bond,
         "prestige": trait.prestige,
         "unlocked": trait.unlocked(bond.best_level, bond.prestige),
+        "lines": trait.lines,
     }
 
 

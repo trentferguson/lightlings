@@ -49,6 +49,10 @@ traits:
     hook: run
     when: { under_minutes: 15 }
     effect: { bond_multiplier: 1.2 }
+    lines:
+      - "{activity}, in and out. That's how a falcon hunts."
+      - "Fast through {activity}. I barely had to flap."
+      - "Under fifteen on {activity}. Acceptable. Barely. (Excellent.)"
 
   - id: raptor-eye
     name: Raptor's eye
@@ -57,6 +61,10 @@ traits:
     hook: run
     when: { personal_best: true }
     effect: { bond_multiplier: 1.25 }
+    lines:
+      - "New record on {activity}! ...Good. Now beat it again."
+      - "Personal best, {activity}. That's what the drills were for."
+      - "You beat your own time on {activity}. I'm not crying. Dust."
 
   - id: deadeye
     name: Deadeye
@@ -65,26 +73,43 @@ traits:
     hook: run
     when: { precision_share: 0.4 }
     effect: { bond_multiplier: 1.2 }
+    lines:
+      - "Headshots all through {activity}. THAT'S marksmanship."
+      - "Precision in {activity}, Guardian. Textbook. Do it again."
+      - "Every shot in {activity} counted. I trained you well."
 
-# Personality: proud, intense, a bit of a show-off about speed - but a softie underneath
+# Personality: a drill sergeant - intense, barks orders, pushes you to be faster and
+# sharper, and is quietly, enormously proud of you.
 lines:
-  perk:
-    - "{activity}, in and out. That's how a falcon hunts."
-    - "Fast through {activity}. I barely had to flap."
   completion:
     - "{goal} on {activity}. Spotted it, dove, done."
+    - "{goal} on {activity}! At ease, Guardian. You earned it."
   personal_best:
     - "A new best on {activity}! Nobody dives faster. Nobody."
   solo_deathless:
     - "Solo. Deathless. {activity}. You fly like one of us."
+  solo:
+    - "Solo through {activity}. No backup. That's discipline."
+  deathless:
+    - "Not one death in {activity}. That's how we train."
   run:
     - "{activity}. Next time, faster."
+    - "{activity} done. Hydrate. Then we go again."
+  wish_ready:
+    - "My wish came true. Collect it, Guardian. On the double."
+  friend_away:
+    - "{friend} is on assignment. Their bunk had better be made."
   idle:
     - "Kek-kek-kek! That's falcon for 'let's go'."
     - "I can see a Fallen Ketch from here. Probably."
     - "Fastest thing in the system. Look it up."
+    - "Drop and give me twenty. ...Jumps. Twenty jumps."
+    - "Rest day? There's no rest day. ...Fine. Short rest day."
+    - "Posture, Guardian. Wings back. Chin up."
   pet:
     - "...the head feathers. Yes. Right there."
     - "*proud fluff*"
+    - "At ease. ...Okay, at MORE ease."
   asleep:
     - "Zzz... diving... diving..."
+    - "Zzz... lights out... reveille at 0600..."

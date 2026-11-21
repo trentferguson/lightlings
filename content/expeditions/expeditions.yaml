@@ -110,16 +110,38 @@ friendship:
   pairs:
     - companions: [crow, chicken]
       lines:
-        - "{a} told {b} to be quiet eleven times. {b} was not quiet."
-        - "{b} tried to befriend a Thrall. {a} pretended not to know them."
+        - "{a} foretold disaster at every turn. {b} found snacks at every turn."
+        - "{a} declared a dark omen. {b} laid an egg. Both felt it was significant."
+        - "{b} tried to befriend a Thrall. {a} called it a sign of the end times."
     - companions: [crow, engram]
       lines:
-        - "{b} stopped at every chest. {a} pretended to be annoyed."
-        - "{a} and {b} bickered the whole way. They loved it."
+        - "{a} declared every chest cursed. {b} opened them all. None were cursed."
+        - "{a} sensed an eerie glow in the dark. It was {b}. Again."
+        - "{a} prophesied there'd be no loot. {b} proved it wrong, gleefully."
     - companions: [chicken, engram]
       lines:
         - "{a} kept trying to sit on {b}. {b} kept floating away."
         - "{a} and {b} got distracted by something shiny. Twice."
+    - companions: [robot-puppy, chicken]
+      lines:
+        - "{a} and {b} raced each other to every objective. Both won, apparently."
+        - "{b} found a seed. {a} found a stick. They traded. Everyone was thrilled."
+        - "{a} wagged so hard at {b}'s jokes that his fans overheated."
+    - companions: [moth, engram]
+      lines:
+        - "{b} found a glowing chest. {a} just wanted to sit next to it."
+        - "{a} followed {b}'s glow the whole way. {b} pretended not to notice."
+        - "{b} grabbed the loot. {a} quietly admired how shiny it was."
+    - companions: [wolf, crow]
+      lines:
+        - "{a} and {b} both insisted they work alone. They worked together the whole time."
+        - "{a} howled at the moon. {b} declared it an omen. Of what, nobody knows."
+        - "{a} brooded on one cliff. {b} foretold doom from the next. Very companionable."
+    - companions: [falcon, chicken]
+      lines:
+        - "{a} ran drills the whole way. {b} did them all wrong, with total enthusiasm."
+        - "{a} ordered a tactical retreat. {b} heard 'snack break'."
+        - "{b} saluted with the wrong wing. {a} let it slide. This once."
 
 # The report: one `start` line, a `specialty` line if anyone's specialty matched (or
 # `alone` if one companion went by itself), a `trinket` line if someone brought a

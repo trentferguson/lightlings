@@ -19,6 +19,8 @@ export type News = {
   event: LineEvent;
   vars: Record<string, string>;
   at: number;
+  // For 'perk' news: the trait that boosted the run, so it can say that trait's lines
+  traitId?: string | null;
 };
 
 export function isNight(now: Date = new Date()): boolean {
@@ -28,12 +30,13 @@ export function isNight(now: Date = new Date()): boolean {
 
 // Most notable recent thing, best first: a new goal completion, a personal best, a run
 // its trait boosted (its favorite thing), solo+deathless / solo / deathless runs, then
-// any run. `canSay` skips events the companion has no lines for, so it falls through.
+// any run. `canSay` skips events the companion has no lines for, so it falls through
+// (for 'perk' it's also given the trait, which may have lines of its own).
 export function pickNews(
   recent: FeedItem[],
   runs: BondLogEntry[],
   now: Date = new Date(),
-  canSay: (event: LineEvent) => boolean = () => true,
+  canSay: (event: LineEvent, traitId?: string | null) => boolean = () => true,
 ): News | null {
   const since = now.getTime() - NEWS_WINDOW_MS;
   const fresh = (iso: string) => new Date(iso).getTime() >= since;
@@ -60,13 +63,37 @@ export function pickNews(
     ['run', () => true],
   ];
   for (const [event, matches] of ranks) {
-    if (!canSay(event)) continue;
     const run = freshRuns
-      .filter(matches)
+      .filter((r) => matches(r) && canSay(event, event === 'perk' ? r.trait_id : undefined))
       .sort((a, b) => Date.parse(b.period) - Date.parse(a.period))[0];
-    if (run) return { event, vars: { activity: run.activity_name }, at: Date.parse(run.period) };
+    if (run) {
+      return {
+        event,
+        vars: { activity: run.activity_name },
+        at: Date.parse(run.period),
+        traitId: event === 'perk' ? run.trait_id : undefined,
+      };
+    }
   }
   return null;
+}
+
+// The lines it can say for an event: a trait's own lines for news about a run that trait
+// boosted, otherwise the event's pool
+export function linesFor(
+  companion: CompanionData,
+  event: LineEvent,
+  traitId?: string | null,
+): string[] {
+  if (event === 'perk' && traitId) {
+    const own = companion.traits.find((t) => t.id === traitId)?.lines ?? [];
+    if (own.length) return own;
+  }
+  return companion.lines[event] ?? [];
+}
+
+function newsLine(companion: CompanionData, news: News, previous?: string | null) {
+  return pickFrom(linesFor(companion, news.event, news.traitId), news.vars, previous);
 }
 
 export function moodFor(
@@ -97,7 +124,14 @@ export function pickLine(
   vars: Record<string, string> = {},
   previous?: string | null,
 ): string | null {
-  const pool = companion.lines[event] ?? [];
+  return pickFrom(companion.lines[event] ?? [], vars, previous);
+}
+
+function pickFrom(
+  pool: string[],
+  vars: Record<string, string>,
+  previous?: string | null,
+): string | null {
   if (!pool.length) return null;
   const options = pool.length > 1 ? pool.filter((l) => fillLine(l, vars) !== previous) : pool;
   const line = options[Math.floor(Math.random() * options.length)];
@@ -131,7 +165,7 @@ export function openingLine(
   friendAway: string | null = null,
 ): string | null {
   if (mood === 'asleep') return null;
-  if (news) return pickLine(companion, news.event, news.vars);
+  if (news) return newsLine(companion, news);
   if (wish?.complete) return pickLine(companion, 'wish_ready') ?? wish.text;
   if (wish && Math.random() < WISH_CHANCE) return wish.text;
   return Math.random() < IDLE_CHANCE ? idleLine(companion, friendAway) : null;
@@ -147,7 +181,7 @@ export function tapLine(
   friendAway: string | null = null,
 ): string | null {
   const roll = Math.random();
-  if (news && roll < 0.2) return pickLine(companion, news.event, news.vars, previous);
+  if (news && roll < 0.2) return newsLine(companion, news, previous);
   if (wish && roll < 0.35) {
     const line = wish.complete ? pickLine(companion, 'wish_ready', {}, previous) : wish.text;
     if (line && line !== previous) return line;
