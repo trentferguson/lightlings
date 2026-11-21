@@ -2,12 +2,12 @@ import { Colors } from '@/constants/theme';
 import type { CompanionData, CompanionsResponse, ExpeditionOffer } from '@/lib/api';
 
 // Each destination type wears its own color (sky, trail, icon, difficulty pips) so the
-// board reads at a glance. Green matches the Uncommon rarity.
+// board reads at a glance
 const KIND_COLORS: Record<string, string> = {
-  lost_sector: Colors.arc,
-  mission: '#7BC866',
+  lost_sector: Colors.textSecondary,
+  mission: Colors.arc,
   exotic_mission: Colors.accent,
-  dungeon: Colors.void,
+  dungeon: '#628F14',
   raid: Colors.void,
 };
 

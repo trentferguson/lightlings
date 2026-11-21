@@ -21,7 +21,7 @@
 board_size: 3
 run_speedup_minutes: 20
 max_speedup: 0.5
-failure_bond: 0.4
+failure_bond: 0.25
 
 # The chance = a type's base_success
 #   + its fireteam_bonus for the team's size x the team's average Bond weight
@@ -41,7 +41,7 @@ success:
 # it (1.0 = the plain weights in trinkets.yaml). Rolled at send, like success.
 loot:
   # Multiplies the drop chance when they wipe
-  failure_chance: 0.5
+  failure_chance: 0.3
   # Each companion whose specialty matches raises rarity_boost by this share
   specialist_boost: 0.15
   # Bad-luck protection: the top rarity grows this much likelier for every
@@ -54,31 +54,31 @@ loot:
 # A type can also set its own `cap` and `failure_bond`.
 types:
   - kind: lost_sector
-    name: Lost sector
+    name: Lost Sector
     fireteam: 1
-    hours: 4
+    hours: 2
     base_success: 0.80
     fireteam_bonus: [0]
     categories: [lost-sector, lost-sector-master]
-    rewards: { bond: 80, loot: { chance: 0.35, rarity_boost: 1.0 } }
+    rewards: { bond: 40, loot: { chance: 0.35, rarity_boost: 1.0 } }
 
   - kind: mission
-    name: Mission
+    name: Campaign Mission
     fireteam: 2
-    hours: 6
+    hours: 4
     base_success: 0.75
     fireteam_bonus: [0, 0.15]
-    categories: [mission, mission-legendary]
-    rewards: { bond: 120, loot: { chance: 0.45, rarity_boost: 1.1 } }
+    categories: [mission, mission-legendary, solo-op]
+    rewards: { bond: 80, loot: { chance: 0.45, rarity_boost: 1.1 } }
 
   - kind: exotic_mission
-    name: Exotic mission
+    name: Exotic Mission
     fireteam: 2
-    hours: 8
+    hours: 6
     base_success: 0.65
     fireteam_bonus: [0, 0.15]
     categories: [exotic-mission]
-    rewards: { bond: 160, loot: { chance: 0.55, rarity_boost: 1.25 } }
+    rewards: { bond: 120, loot: { chance: 0.55, rarity_boost: 1.25 } }
 
   - kind: dungeon
     name: Dungeon

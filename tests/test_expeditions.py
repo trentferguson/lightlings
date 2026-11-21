@@ -299,16 +299,19 @@ def test_bad_fireteams_are_refused():
 
 
 def test_send_rolls_the_outcome_and_keeps_it_secret_until_they_are_back():
+    rules = get_expedition_rules()
+    lost_sector = rules.type_for("lost_sector")
+    hours, bond = lost_sector.hours, lost_sector.rewards.bond
     expedition = send_team("lost_sector", "engram")
-    assert expedition.base_returns_at == NOW + timedelta(hours=4)
+    assert expedition.base_returns_at == NOW + timedelta(hours=hours)
     assert expedition.chance == pytest.approx(0.90)
-    assert expedition.bond_xp in (80, 32)  # full, or 40% on a failure
+    assert expedition.bond_xp in (bond, round(bond * rules.failure_bond))  # full, or a wipe's share
     assert expedition.report[0].startswith("Engram")
     with session_scope() as db:
-        assert away_until(db, NOW) == {"engram": NOW + timedelta(hours=4)}
-        assert away_until(db, NOW + timedelta(hours=5)) == {}
+        assert away_until(db, NOW) == {"engram": NOW + timedelta(hours=hours)}
+        assert away_until(db, NOW + timedelta(hours=hours + 1)) == {}
         [away] = expeditions_view(db, NOW)["expeditions"]
-        [back] = expeditions_view(db, NOW + timedelta(hours=4))["expeditions"]
+        [back] = expeditions_view(db, NOW + timedelta(hours=hours))["expeditions"]
         assert next(o for o in expeditions_view(db, NOW)["offers"] if o["sent"])["kind"] == (
             "lost_sector")
     assert away["status"] == "away" and away["report"] is None and away["success"] is None
@@ -322,7 +325,7 @@ def test_send_rolls_the_outcome_and_keeps_it_secret_until_they_are_back():
     # A wipe still pays a share
     get_expedition_rules().types[-1].base_success = 0.0001
     wipe = send_team("dungeon", "crow")
-    assert not wipe.success and wipe.bond_xp == round(240 * 0.4)
+    assert not wipe.success and wipe.bond_xp == round(240 * get_expedition_rules().failure_bond)
 
 
 def test_runs_since_they_left_bring_them_home_sooner_up_to_half():
