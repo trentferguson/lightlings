@@ -435,7 +435,10 @@ def test_shipped_companions_traits_and_specialties():
         assert all(set(t.categories()) <= categories for t in companion.traits)
         if companion.specialty != "any":
             assert set(companion.specialty) <= categories
-        assert companion.lines.get("perk"), f"{companion.id} has no perk lines"
+        # Every trait needs something to say when it fires: its own lines or the shared pool
+        assert companion.lines.get("perk") or all(t.lines for t in companion.traits), (
+            f"{companion.id} needs perk lines, or lines on every trait"
+        )
 
     # Specialty is its own field, not derived from traits
     types = {t.kind: t for t in load_expeditions(

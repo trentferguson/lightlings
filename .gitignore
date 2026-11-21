@@ -18,6 +18,7 @@ spike/
 
 # Old docs folder for research
 docs/
+scripts/
 
 # Python / tooling
 .venv/

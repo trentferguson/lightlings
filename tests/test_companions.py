@@ -58,6 +58,22 @@ def test_sprite_sheets_load_and_mistakes_are_explained(tmp_path):
     ]
     assert (blob.width, blob.height, blob.unlock_level) == (2, 2, 3)
 
+    # Idle speed: a default, overridable per companion, within sane bounds
+    assert blob.idle_ms == 550
+    assert _load_one(make_companion(tmp_path, "quick", extra="idle_ms: 150\n")).idle_ms == 150
+    with pytest.raises(ValueError, match="idle_ms"):
+        _load_one(make_companion(tmp_path, "strobe", extra="idle_ms: 20\n"))
+    # ...or one per idle frame: a held pose, then a quick flick
+    held = make_companion(tmp_path, "held", frames=("idle", "idle", "hop"),
+                          extra="idle_ms: [1200, 90]\n")
+    assert _load_one(held).idle_ms == [1200, 90]
+    with pytest.raises(ValueError, match="2 idle frames"):
+        _load_one(make_companion(tmp_path, "miscount", frames=("idle", "idle"),
+                                 extra="idle_ms: [1200, 90, 90]\n"))
+    with pytest.raises(ValueError, match="idle_ms"):
+        _load_one(make_companion(tmp_path, "strobes", frames=("idle", "idle"),
+                                 extra="idle_ms: [1200, 20]\n"))
+
     with pytest.raises(ValueError, match="need 4x2"):
         _load_one(make_companion(tmp_path, "wide", sheet_size=(3, 2)))
     with pytest.raises(ValueError, match="idle"):
@@ -92,6 +108,17 @@ def test_speech_lines(tmp_path):
     ]:
         with pytest.raises(ValueError, match=problem):
             _load_one(make_companion(tmp_path, name, extra=f"lines:\n  {lines}\n"))
+
+    # A trait's own lines (said after a run it boosted) follow the 'perk' placeholders
+    def trait(lines: str) -> str:
+        return ("traits:\n  - id: fetch\n    name: Fetch\n    description: d\n    hook: run\n"
+                "    when: { same_activity_again: true }\n"
+                f"    effect: {{ bond_multiplier: 1.2 }}\n    lines: {lines}\n")
+
+    fetch = _load_one(make_companion(tmp_path, "fetcher", extra=trait('["Again, {activity}!"]')))
+    assert fetch.traits[0].lines == ["Again, {activity}!"]
+    with pytest.raises(ValueError, match="goal"):
+        _load_one(make_companion(tmp_path, "goaly", extra=trait('["{goal} again!"]')))
 
     # A broken shared file is ignored, not fatal
     broken = tmp_path / "broken"
@@ -178,7 +205,11 @@ def test_companion_api(monkeypatch):
         assert body["max_name_length"] == 16
         chicken = listed()["chicken"]
         assert chicken["unlocked"] and (chicken["width"], chicken["height"]) == (64, 64)
-        assert [f["name"] for f in chicken["frames"]] == ["idle", "idle", "blink", "hop"]
+        # Frames come through in sheet order (compared with the loader, not a fixed list,
+        # so redrawing the art doesn't break this)
+        assert chicken["frames"] == companion("chicken").frames
+        assert "idle" in [f["name"] for f in chicken["frames"]]
+        assert chicken["idle_ms"] == companion("chicken").idle_ms
         assert all(len(f["rows"]) == 64 for f in chicken["frames"])
         assert (chicken["display"], chicken["display_slots"]) == ({"right": None, "left": None}, 1)
         assert chicken["bond"]["prestige"] == 0

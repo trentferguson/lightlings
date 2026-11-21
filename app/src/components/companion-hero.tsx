@@ -42,7 +42,14 @@ import type {
   Trinket,
   Wish,
 } from '@/lib/api';
-import { moodFor, openingLine, pickLine, pickNews, tapLine } from '@/lib/companion-chatter';
+import {
+  linesFor,
+  moodFor,
+  openingLine,
+  pickLine,
+  pickNews,
+  tapLine,
+} from '@/lib/companion-chatter';
 
 const OPENING_LINE_MS = 7000;
 const TAP_LINE_MS = 4000;
@@ -98,7 +105,8 @@ export function CompanionHero({
   // Runs only count as "ours" if this companion was along for them
   const myRuns = useMemo(() => runs.filter((r) => r.companion_id === companion.id), [runs, companion.id]);
   const news = useMemo(
-    () => pickNews(recent, myRuns, now, (event) => !!companion.lines[event]?.length),
+    () =>
+      pickNews(recent, myRuns, now, (event, traitId) => !!linesFor(companion, event, traitId).length),
     [recent, myRuns, now, companion.lines],
   );
   const mood = moodFor(news, recent, myRuns, now);

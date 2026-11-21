@@ -277,6 +277,9 @@ export type CompanionData = {
   height: number;
   palette: string[];
   frames: { name: string; rows: string[] }[];
+  // How long each idle frame shows (ms): one for all, or one per idle frame.
+  // companion.yaml `idle_ms`, default 550
+  idle_ms?: number | number[];
   variants: CompanionVariant[];
   // Speech lines by event (shared pool + its own). Templates use {activity} / {goal}.
   lines: Partial<Record<LineEvent, string[]>>;
@@ -327,6 +330,8 @@ export type Trait = {
   // ...or after this many prestiges
   prestige: number;
   unlocked: boolean;
+  // Said after a run this trait boosted; empty = the companion's shared 'perk' lines
+  lines: string[];
 };
 
 // A scene a companion can live in - see content/habitats/habitats.yaml.
@@ -396,6 +401,8 @@ export type BondLogEntry = {
   // Stable keys for the same modifiers - match on these, not the labels
   // ('perk' = one of the equipped companion's traits applied)
   tags: ('solo' | 'deathless' | 'personal_best' | 'first_this_week' | 'joined_midway' | 'perk')[];
+  // Which trait boosted it, when 'perk' is in tags
+  trait_id: string | null;
 };
 
 export type BountiesResponse = { week_start: string; week_end: string; bounties: Bounty[] };

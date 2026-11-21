@@ -10,7 +10,7 @@ from lightlings.core.bounties import BountyMatch, load_bounties
 from lightlings.core.companions import load_companions
 from lightlings.core.expeditions import load_expeditions
 from lightlings.core.progression import level_for_xp
-from lightlings.core.traits import EFFECTS, MAX_STACKED_BOND
+from lightlings.core.traits import MAX_STACKED_BOND, TraitDef, effect_range
 from lightlings.core.trinkets import ABILITY_EFFECTS, load_trinkets
 from lightlings.core.wishes import load_wishes
 
@@ -99,7 +99,7 @@ def test_trait_and_trinket_effects_stay_in_range():
     # applies per run, so these bound what any companion adds to a run.
     for companion in load_companions(REPO_CONTENT_DIR / "companions"):
         for trait in companion.traits:
-            low, high = EFFECTS[trait.hook][trait.effect_kind]
+            low, high = effect_range(trait)
             where = f"{companion.id}'s trait '{trait.id}'"
             assert low <= trait.value <= high, (
                 f"{where}: {trait.effect_kind} should be between {low} and {high}"
@@ -108,6 +108,15 @@ def test_trait_and_trinket_effects_stay_in_range():
                 assert trait.stacks.max <= MAX_STACKED_BOND, (
                     f"{where}: stacks.max should be at most {MAX_STACKED_BOND}"
                 )
+
+    # A trait that only fires once in a while (first run back after 3+ days) may pay up to
+    # x2; a shorter break would fire nearly every day, so it keeps the every-run ceiling
+    def welcome_back(days: float) -> TraitDef:
+        return TraitDef(id="home", name="Home", description="d", hook="run",
+                        when={"days_away": days}, effect={"bond_multiplier": 2.0})
+
+    assert effect_range(welcome_back(3)) == (1.1, 2.0)
+    assert effect_range(welcome_back(1)) == (1.1, 1.25)
 
     # Rare and up each have one expedition ability, sized by rarity (ABILITY_EFFECTS in
     # core/trinkets.py); lower rarities have none

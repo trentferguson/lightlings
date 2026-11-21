@@ -1,64 +1,93 @@
-# Crow - a sleek slate-blue bird with a faintly glowing eye.
-# Slate rather than true black so it stays visible on a dark background.
+# Crow - a charcoal bird with a sharp yellow eye.
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Crow
 unlock_level: 20
 frame_size: [64, 64]
-frames: [idle, idle, blink, hop]
+frames: [idle, idle, blink]
 
 variants:
   - id: ember
     name: Ember
     bond_level: 4
     colors:
-      "#55628A": "#8A4A4A"   # wing sheen -> warm red
-      "#3D4766": "#663636"
-      "#2B334C": "#4C2626"
-      "#A8F0FF": "#FFB347"   # eye glow -> orange
+      "#81747F": "#B0604F"   # feathers -> warm red, lightest to darkest
+      "#554A52": "#7E3E36"
+      "#3F363B": "#5E2E2A"
+      "#FEEE04": "#FFA53A"   # eye -> orange
 
 specialty: [dungeon]
 
-# Traits: its rules (see docs/guides/companions.md). The first is its signature.
 traits:
+  # Real crows remember faces and hold grudges
+  - id: holds-a-grudge
+    name: Holds a grudge
+    description: Extra Bond when a clear took you 3+ tries
+    loves: Hard-won clears
+    hook: run
+    when: { attempt: 3 }
+    effect: { bond_multiplier: 1.25 }
+    lines:
+      - "{activity} beat us. Twice. I remembered. Now it remembers US."
+      - "Three tries at {activity}. I never forget a face. Neither do you."
+      - "I foretold our defeat in {activity}. It was wrong. Grudge settled."
+
+  # In your own time zone (LL_TIMEZONE); stops at midnight, where the Wolf's Howl starts
+  - id: witching-hour
+    name: Witching hour
+    description: Extra Bond from runs started between 9pm and midnight
+    min_bond: 5
+    hook: run
+    when: { hour: [21, 24] }
+    effect: { bond_multiplier: 1.2 }
+    lines:
+      - "The witching hour. {activity}. An omen! ...A good one, oddly."
+      - "Dark skies, {activity}, a bad feeling. It went great. Typical."
+      - "Caw. The hour of omens. We did {activity} anyway. Bold."
+
   - id: lone-wing
     name: Lone wing
     description: Extra Bond from solo dungeons
-    loves: Solo dungeons
+    min_bond: 10
     hook: run
     when: { category: [dungeon], solo: true }
     effect: { bond_multiplier: 1.25 }
+    lines:
+      - "{activity}. Alone. Doom was certain. Doom was wrong."
+      - "Solo through {activity}. I predicted disaster. I'm often wrong."
+      - "No fireteam in {activity}. Just us and the dark. As foretold."
 
-  # In your own time zone (LL_TIMEZONE); 10pm to 4am
-  - id: night-bird
-    name: Night bird
-    description: Extra Bond from runs after 10pm
-    min_bond: 5
-    hook: run
-    when: { hour: [22, 4] }
-    effect: { bond_multiplier: 1.2 }
-
-# Personality: dry, sardonic, secretly impressed. Mixed in with the shared lines
-# in ../lines.yaml - see that file for the events and {placeholders}.
+# Personality: a gloomy bird of ill omen who predicts doom, is cheerfully proven wrong every
+# time, and takes credit anyway.
 lines:
-  perk:
-    - "{activity}. Alone. As it should be."
-    - "No fireteam in {activity}. Just us and the dark. Perfect."
   completion:
-    - "{goal} on {activity}. I suppose that's... adequate. (It's great.)"
+    - "{goal} on {activity}. I foresaw doom. I was, once again, wrong."
+    - "The omens said no. You did {goal} anyway. Rude to the omens."
   personal_best:
-    - "A new best on {activity}. Don't let it go to your head."
+    - "A new best on {activity}. I predicted the opposite. As usual."
   solo_deathless:
-    - "{activity}, solo, deathless. Fine. I'm impressed. Happy?"
+    - "{activity}, solo, no deaths. My prophecy of doom is in shambles."
+  solo:
+    - "Just us in {activity}. I sensed great peril. It sensed us first."
   deathless:
-    - "You didn't die once in {activity}. Suspicious."
+    - "Not one death in {activity}. Most ominous of all."
   run:
-    - "{activity}. Again. Riveting."
+    - "{activity}. I had a bad feeling. The bad feeling lost."
+    - "We survived {activity}. Against all my predictions. Again."
+  wish_ready:
+    - "My wish came true. A sign! Of what, I'm still deciding."
+  friend_away:
+    - "{friend} is away. I foresee their return. Eventually. Probably."
   idle:
-    - "Caw. That means 'hurry up'."
-    - "I'm not brooding. I'm thinking."
-    - "Some of us were born for the shadows. Some of us just like the color."
+    - "Caw. A dark omen approaches. ...Never mind, it's a cloud."
+    - "I sense doom. I always sense doom. It's never doom."
+    - "Beware the ides of reset day."
+    - "I've been staring ominously for an hour. Nobody noticed."
   pet:
-    - "...fine. You may continue."
-    - "Don't tell anyone about this."
+    - "...an omen of good fortune. Continue."
+    - "Don't tell anyone about this. They'd lose all fear of me."
+    - "*ruffles feathers ominously, but happily*"
   asleep:
-    - "Caw... I wasn't sleeping. I was resting my eye."
+    - "Caw... I wasn't sleeping. I was foreseeing."
+    - "Zzz... doom... looming... any minute... zzz"
