@@ -8,16 +8,14 @@ const KIND_COLORS: Record<string, string> = {
   mission: '#7BC866',
   exotic_mission: Colors.accent,
   dungeon: Colors.void,
+  raid: Colors.void,
 };
+
+// The weekly raid's offer slot (core/expeditions.py RAID_SLOT) - it isn't on the daily board
+export const RAID_SLOT = 100;
 
 export function kindColor(kind: string): string {
   return KIND_COLORS[kind] ?? Colors.textSecondary;
-}
-
-// "Falcon", "Falcon and Engram", "Crow, Falcon and Engram"
-export function joinNames(names: string[]): string {
-  if (names.length < 2) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 export function isAway(companion: CompanionData, now: Date = new Date()): boolean {
@@ -55,4 +53,22 @@ export function difficultyOf(baseSuccess: number): number {
   if (baseSuccess >= 0.7) return 2;
   if (baseSuccess >= 0.6) return 3;
   return 4;
+}
+
+// Whole percents that still add up to the shown total, so "50 + 15 + 3" never sits
+// under a "67%" (largest remainder: round everything down, then hand the missing
+// points to the pieces that lost the most)
+export function wholePercents(amounts: number[], total: number): number[] {
+  const exact = amounts.map((a) => a * 100);
+  const result = exact.map(Math.floor);
+  let left = Math.round(total * 100) - result.reduce((sum, n) => sum + n, 0);
+  const byRemainder = exact
+    .map((x, i) => ({ i, remainder: x - result[i] }))
+    .sort((a, b) => b.remainder - a.remainder);
+  for (const { i } of byRemainder) {
+    if (left <= 0) break;
+    result[i] += 1;
+    left -= 1;
+  }
+  return result;
 }

@@ -169,6 +169,9 @@ class Expedition(Base):
     # no drop. The rarity is kept so the engram's color shows before the reveal.
     # none_as_null makes "no drop" SQL NULL, so `loot IS NOT NULL` works.
     loot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # Raids only: how far they got, rolled at send - {"total", "cleared", "encounters":
+    # [{"name", "boss", "result", "attempts", "line"}]} for each encounter they reached
+    raid: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
 
 class CompanionPrestige(Base):

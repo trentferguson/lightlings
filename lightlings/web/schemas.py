@@ -231,6 +231,8 @@ class ExpeditionOffer(BaseModel):
     kind: str
     type_name: str
     fireteam: int
+    # The bonus for each team size (index 0 = one companion), before the Bond weight
+    fireteam_bonus: list[float] = []
     hours: float
     base_success: float
     # Per companion, on success
@@ -239,6 +241,58 @@ class ExpeditionOffer(BaseModel):
     loot_chance: float = 0
     specialists: list[str]
     sent: bool
+
+
+class RaidEncounterPreview(BaseModel):
+    # None for a boss nobody has reached yet - the app shows "???"
+    name: str | None
+    boss: bool
+
+
+class RaidLastTime(BaseModel):
+    # How the latest earlier try at this raid went
+    cleared: int
+    total: int
+    wiped_at: str | None
+
+
+class RaidOffer(ExpeditionOffer):
+    encounters: list[RaidEncounterPreview]
+    last_time: RaidLastTime | None
+    # The best odds anyone on the bench could get; None once it's sent
+    best_chance: float | None
+
+
+class RaidView(BaseModel):
+    # locked (below unlock_level) | open | sent
+    status: str
+    unlock_level: int
+    week_start: UtcDatetime
+    week_end: UtcDatetime
+    # None while locked
+    offer: RaidOffer | None
+    # This week's raid expedition once sent; result is cleared | wiped once it's back
+    expedition_id: int | None
+    result: str | None
+
+
+class RaidEncounterPlayed(BaseModel):
+    name: str
+    boss: bool
+    # cleared | wiped
+    result: str
+    # Tries it took, or wipes before they gave up
+    attempts: int
+    # Only the encounter that decided it (the wipe, or the last on a clear) has one
+    line: str | None
+
+
+class RaidProgress(BaseModel):
+    # Encounters in the raid, and how many they got through
+    total: int
+    cleared: int
+    # Only the ones they reached
+    encounters: list[RaidEncounterPlayed]
 
 
 class TrinketAbilityView(BaseModel):
@@ -311,6 +365,8 @@ class ExpeditionView(BaseModel):
     report: list[str] | None
     # None until they're back, or if they found nothing
     loot: ExpeditionLootView | None = None
+    # Raids only, once they're back
+    raid: RaidProgress | None = None
 
 
 class FriendshipView(BaseModel):
@@ -325,6 +381,8 @@ class FriendshipView(BaseModel):
     # The next tier and the trips it needs, or None at the top
     next_tier: str | None
     next_at: int | None
+    # Previews only: False when this pair's bonus doesn't count (only the strongest few do)
+    counts: bool = True
 
 
 class ExpeditionsView(BaseModel):
@@ -334,6 +392,8 @@ class ExpeditionsView(BaseModel):
     # Out, or back and waiting to be collected
     expeditions: list[ExpeditionView]
     friendships: list[FriendshipView] = []
+    # This week's raid; None when no raids are set up
+    raid: RaidView | None = None
 
 
 class ExpeditionFireteam(BaseModel):
@@ -341,10 +401,12 @@ class ExpeditionFireteam(BaseModel):
 
 
 class ChancePart(BaseModel):
-    # base, fireteam, bond, specialty, friends, trinkets, or cap (negative: the total was
-    # over the cap)
+    # base, fireteam, specialty, friends, trinkets, or cap (negative: the total was over
+    # the cap)
     kind: str
     amount: float
+    # fireteam only: the team's average best Bond level, which scaled it
+    avg_bond: float | None = None
 
 
 class ExpeditionPreview(BaseModel):

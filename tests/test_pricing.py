@@ -89,7 +89,8 @@ def test_bond_rewards_are_priced_off_play_time():
             f"{BOUNTY_MULTIPLIER})"
         )
 
-    for t in load_expeditions(REPO_CONTENT_DIR / "expeditions" / "expeditions.yaml").types:
+    rules = load_expeditions(REPO_CONTENT_DIR / "expeditions" / "expeditions.yaml")
+    for t in rules.types + ([rules.raid.type] if rules.raid else []):
         expected = round(t.hours * EXPEDITION_BOND_PER_HOUR)
         assert t.rewards.bond == expected, f"{t.kind} expeditions should pay {expected}"
 

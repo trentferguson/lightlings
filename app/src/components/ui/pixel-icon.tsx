@@ -49,6 +49,18 @@ export const PIXEL_ICONS = {
     'X.X.X.X.X',
     'XXXXXXXXX',
   ],
+  // An arched gate, bigger than the dungeon's
+  raid: [
+    '..XXXXX..',
+    '.X.....X.',
+    'X..XXX..X',
+    'X.X...X.X',
+    'X.X...X.X',
+    'X.X...X.X',
+    'X.X...X.X',
+    'X.X...X.X',
+    'XXXX.XXXX',
+  ],
   link: ['.XXX..XXX.', 'X...XX...X', 'X...XX...X', '.XXX..XXX.'],
   hourglass: ['XXXXX', 'X...X', '.X.X.', '..X..', '.XXX.', 'XXXXX', 'XXXXX'],
   odds: [
