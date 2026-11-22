@@ -513,7 +513,12 @@ export type RaidEncounterPreview = { name: string | null; boss: boolean };
 export type RaidOffer = ExpeditionOffer & {
   encounters: RaidEncounterPreview[];
   // How the latest earlier try at this raid went
-  last_time: { cleared: number; total: number; wiped_at: string | null } | null;
+  last_time: {
+    cleared: number;
+    total: number;
+    wiped_at: string | null;
+    wiped_attempts: number | null;
+  } | null;
   // The best odds anyone on the bench could get; null once it's sent
   best_chance: number | null;
 };
@@ -528,6 +533,7 @@ export type RaidView = {
   expedition_id: number | null;
   // Once this week's raid is back
   result: 'cleared' | 'wiped' | null;
+  cleared: number | null;
 };
 
 // How far a raid got - only the encounters they reached

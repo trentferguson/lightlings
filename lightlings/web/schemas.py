@@ -254,6 +254,8 @@ class RaidLastTime(BaseModel):
     cleared: int
     total: int
     wiped_at: str | None
+    # How many tries they gave it before giving up
+    wiped_attempts: int | None = None
 
 
 class RaidOffer(ExpeditionOffer):
@@ -274,6 +276,8 @@ class RaidView(BaseModel):
     # This week's raid expedition once sent; result is cleared | wiped once it's back
     expedition_id: int | None
     result: str | None
+    # Encounters cleared this week, once it's back
+    cleared: int | None = None
 
 
 class RaidEncounterPlayed(BaseModel):

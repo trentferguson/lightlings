@@ -126,45 +126,55 @@ raid:
     - "They wiped on {encounter}. {companion} blamed the lag."
     - "{encounter} was too much this time. {companion} took notes."
 
-# PLACEHOLDER raids - names, encounters and lines are stand-ins to rewrite
 raids:
-  - id: sunken-vault
-    name: The Sunken Vault
-    location: The Deep
-    favors: [dungeon, lost-sector]
+  - id: final-bargain
+    name: Final Bargain
+    location: Dreaming City
     encounters:
-      - name: The Flooded Gate
+      - name: Warden of Echoes
         difficulty: 1
-      - name: The Lantern Puzzle
+        wiped:
+          - "{companion} said something. The Warden said it back, louder."
+      - name: The Oathkeeper
         difficulty: 1
-      - name: The Drowned Choir
+        wiped:
+          - "Oath broken. {companion} still struggles to stand on a plate."
+      - name: The Unspoken Hall
         difficulty: 2
         wiped:
-          - "{companion} kept singing along. The choir did not appreciate it."
-      - name: Keeper of the Tide
+          - "Nobody said anything. That was the problem."
+          - "{companion} thinks they're whispering (they're not)"
+      - name: Veshara of a Thousand Oaths
         boss: true
         difficulty: 3
         cleared:
-          - "{companion} called every wave before it hit. The Keeper never stood a chance."
+          - "Now known as Veshara of Nine Hundred and Ninety-Nine Oaths."
+          - "{companion} got the raid exotic on his first run. {other} wasn't happy."
+        wiped:
+          - "One more oath for the pile. Better luck next time."
 
-  - id: clockwork-orchard
-    name: The Clockwork Orchard
-    location: The Ticking Hills
-    favors: [mission, exotic-mission]
+  - id: brass-archive
+    name: The Brass Archive
+    location: Vanus
     encounters:
-      - name: The Ticking Grove
+      - name: The Doorman
         difficulty: 1
-      - name: The Gearwork Bees
-        difficulty: 1.5
         wiped:
-          - "{companion} tried to pet a gearwork bee. Bad idea."
-      - name: The Pendulum Bridge
-        difficulty: 2
-      - name: The Grandfather Clock
+          - "Not on the list. Next time, try LFG."
+          - "{companion} knocked. The Doorman did not like it."
+      - name: The Long Corridor
+        difficulty: 1
+        wiped:
+          - "Wrong way. Again."
+          - "Waited for {companion}- he didn't make it."
+      - name: Ithren, Keeper of Hours
         boss: true
-        difficulty: 3
+        difficulty: 2.5
+        cleared:
+          - "The hour stops. {activity} is yours to keep."
+          - "Well done! {companion}, you can stop looking at the clock now."
         wiped:
-          - "The Grandfather Clock struck thirteen. Nobody knew what that meant. It was bad."
+          - "Ithren winds on. {companion} was too slow."
 
 # Friendship: a pair's friendship is how many expeditions they've shared, counted
 # when each report is collected (wipes count too). Nothing is stored - it's read

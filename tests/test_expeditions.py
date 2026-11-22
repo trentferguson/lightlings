@@ -712,6 +712,29 @@ def test_a_wipe_stops_the_raid_there_and_pays_for_how_far_they_got():
     assert expedition.bond_xp == round(rules.raid.type.rewards.bond * share)
 
 
+def test_raid_lines_can_name_two_different_companions():
+    rules = open_raids()
+    rules.raid.type.base_success = 0.0001
+    raid = weekly_raid(week_start(NOW))
+    for i, encounter in enumerate(raid.encounters):
+        encounter.difficulty = 1 if i == 0 else 1e-12
+    raid.encounters[0].wiped = ["{companion}|{other}"]
+    a, b = send_raid("crow", "engram").raid["encounters"][0]["line"].split("|")
+    assert a != b
+
+
+def test_a_solo_raid_skips_lines_that_need_someone_else():
+    rules = open_raids()
+    rules.raid.type.base_success = 0.0001
+    rules.raid.wiped = ["{companion} and {other}", "just {companion}"]
+    raid = weekly_raid(week_start(NOW))
+    for i, encounter in enumerate(raid.encounters):
+        encounter.difficulty = 1 if i == 0 else 1e-12
+    raid.encounters[0].wiped = ["{companion} waited for {other}"]
+    line = send_raid("crow").raid["encounters"][0]["line"]
+    assert line.startswith("just ")
+
+
 def test_a_cleared_raid_is_secret_until_back_and_once_a_week():
     sure_raid()
     raid = weekly_raid(week_start(NOW))
@@ -725,6 +748,7 @@ def test_a_cleared_raid_is_secret_until_back_and_once_a_week():
     assert away["raid"] is None and away["activity"] == raid.name
     assert back["expeditions"][0]["raid"]["cleared"] == len(raid.encounters)
     assert (back["raid"]["status"], back["raid"]["result"]) == ("sent", "cleared")
+    assert back["raid"]["cleared"] == len(raid.encounters)
     assert back["raid"]["expedition_id"] == expedition.id
     with pytest.raises(ExpeditionError, match="already been sent"):
         send_raid("engram")
@@ -744,7 +768,8 @@ def test_reaching_the_boss_reveals_it_and_reset_board_reopens_the_raid():
     assert view["status"] == "open"
     assert view["offer"]["encounters"][-1]["name"] == raid.encounters[-1].name
     total = len(raid.encounters)
-    assert view["offer"]["last_time"] == {"cleared": total, "total": total, "wiped_at": None}
+    assert view["offer"]["last_time"] == {"cleared": total, "total": total, "wiped_at": None,
+                                         "wiped_attempts": None}
 
 
 def test_bad_raids_are_refused():
@@ -761,6 +786,7 @@ def test_bad_raids_are_refused():
     refused(lambda d: d["raids"].append(d["raids"][0]), "only appear once")
     refused(lambda d: d["raids"][0]["encounters"][0]["cleared"].append("{companoin}!"),
             "companoin")
+    refused(lambda d: d["raid"].update(wiped=["{companion} lost {other}"]), "without {other}")
     refused(lambda d: d["raids"][0].update(encounters=[]), "at least one encounter")
     refused(lambda d: d["raids"][0]["encounters"][0].update(cleared=["hi"]), "never show")
 

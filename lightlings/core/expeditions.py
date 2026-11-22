@@ -139,10 +139,13 @@ REPORT_PLACEHOLDERS: dict[str, set[str]] = {
 }
 
 
+def _placeholders(line: str) -> set[str]:
+    return {f for _, f, _, _ in string.Formatter().parse(line) if f is not None}
+
+
 def _check_placeholders(line: str, allowed: set[str], section: str) -> None:
     # A typo like {activty} fails at startup, not inside a report
-    used = {f for _, f, _, _ in string.Formatter().parse(line) if f is not None}
-    unknown = used - allowed
+    unknown = _placeholders(line) - allowed
     if unknown:
         hint = ", ".join(f"{{{p}}}" for p in sorted(allowed))
         raise ValueError(
@@ -219,7 +222,7 @@ class FriendshipDef(BaseModel):
 
 
 # Raid encounter lines can also name a random companion on the fireteam
-ENCOUNTER_PLACEHOLDERS = {"encounter", "companion", "fireteam", "activity"}
+ENCOUNTER_PLACEHOLDERS = {"encounter", "companion", "other", "fireteam", "activity"}
 
 
 class EncounterDef(BaseModel):
@@ -273,8 +276,9 @@ class RaidRulesDef(BaseModel):
     @model_validator(mode="after")
     def _sane(self) -> RaidRulesDef:
         for section in ("cleared", "wiped"):
-            if not getattr(self, section):
-                raise ValueError(f"raid needs at least one `{section}` line")
+            # A companion raiding alone has nobody to be {other}
+            if all("other" in _placeholders(line) for line in getattr(self, section)):
+                raise ValueError(f"raid needs at least one `{section}` line without {{other}}")
         for line in self.cleared + self.wiped:
             _check_placeholders(line, ENCOUNTER_PLACEHOLDERS, "raid")
         return self
@@ -502,10 +506,15 @@ def play_raid(
         line = None
         # Only the encounter that decided it (the wipe, or the last one on a clear) gets a line
         if i == len(reached) - 1:
-            pool = ((encounter.wiped or rules.wiped) if wiped
-                    else (encounter.cleared or rules.cleared))
+            own, shared = ((encounter.wiped, rules.wiped) if wiped
+                           else (encounter.cleared, rules.cleared))
+            pool = own or shared
+            if len(team) < 2:
+                solo = [line for line in pool if "other" not in _placeholders(line)]
+                pool = solo or [s for s in shared if "other" not in _placeholders(s)]
+            names = [display_name(c) for c in rng.sample(team, min(2, len(team)))]
             line = rng.choice(pool).format(
-                **values, encounter=encounter.name, companion=display_name(rng.choice(team)))
+                **values, encounter=encounter.name, companion=names[0], other=names[-1])
         played.append({
             "name": encounter.name,
             "boss": encounter.boss,
@@ -1201,12 +1210,13 @@ def raid_view(db: Session, now: datetime, run_times: list[datetime]) -> dict | N
             "week_end": week + timedelta(weeks=1)}
     if current_level(db).level < rules.unlock_level:
         return {**view, "status": "locked", "offer": None, "expedition_id": None,
-                "result": None}
+                "result": None, "cleared": None}
     offer = raid_offer(week)
     sent = db.query(Expedition).filter_by(day_start=week, slot=RAID_SLOT).first()
-    result = None
+    result = cleared = None
     if sent and returns_at(sent, run_times)[0] <= now:
         result = "cleared" if sent.success else "wiped"
+        cleared = sent.raid["cleared"]
 
     # Earlier tries at this raid (other weeks): the boss's name is a secret until a
     # fireteam has reached it
@@ -1223,6 +1233,7 @@ def raid_view(db: Session, now: datetime, run_times: list[datetime]) -> dict | N
         "status": "sent" if sent else "open",
         "expedition_id": sent.id if sent else None,
         "result": result,
+        "cleared": cleared,
         "offer": {
             **_offer_view(offer, sent is not None),
             "encounters": [
@@ -1234,6 +1245,8 @@ def raid_view(db: Session, now: datetime, run_times: list[datetime]) -> dict | N
                 "total": last["total"],
                 "wiped_at": next((e["name"] for e in last["encounters"]
                                   if e["result"] == "wiped"), None),
+                "wiped_attempts": next((e["attempts"] for e in last["encounters"]
+                                        if e["result"] == "wiped"), None),
             },
             "best_chance": None if sent else best_chance(db, offer, now),
         },

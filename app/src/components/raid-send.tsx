@@ -1,18 +1,19 @@
-// The raid's send sheet (the "fireteam roster" design, docs/other/expeditions-design.md):
-// a glowing header, the encounters as tiles, the fireteam as six seats with the odds in
-// the corner, and the rest of the bench as a strip below. Picking stays in
-// app/expedition.tsx; these just draw it.
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+// The raid's send sheet pieces (the "raid map" design, docs/other/expeditions-design.md):
+// a header, the encounters as a map, the fireteam as a row of six seats, and the odds as
+// a bar. The bench, picking and sending stay in app/expedition.tsx.
+import { Fragment, type ReactNode, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import Svg, { Path, Polyline } from 'react-native-svg';
 
 import { Companion } from '@/components/companion';
 import { percent } from '@/components/friendship';
+import { OddsBar } from '@/components/odds-bar';
 import { ThemedText } from '@/components/themed-text';
+import { PixelHeart } from '@/components/ui/pixel-heart';
 import { PixelIcon } from '@/components/ui/pixel-icon';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type { ChancePart, CompanionData, RaidOffer } from '@/lib/api';
-import { isAway, isGeneralist, wholePercents } from '@/lib/expeditions';
-import { timeUntil } from '@/lib/format';
 
 const RAID_COLOR = Colors.void;
 
@@ -27,17 +28,13 @@ export function RaidHeader({
 }) {
   return (
     <View style={styles.header}>
-      <View style={styles.glow} pointerEvents="none" />
-      <PixelIcon name="raid" scale={5} color={RAID_COLOR} />
-      <View style={styles.headerText}>
+      <View style={styles.grow}>
         <ThemedText type="label" style={{ color: RAID_COLOR }}>
           Weekly raid · {timeLeft} left
         </ThemedText>
-        <ThemedText type="subtitle" style={styles.center}>
-          {offer.activity}
-        </ThemedText>
+        <ThemedText type="subtitle">{offer.activity}</ThemedText>
         {offer.location && (
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText type="small" themeColor="textMuted">
             {offer.location}
           </ThemedText>
         )}
@@ -48,169 +45,212 @@ export function RaidHeader({
         accessibilityLabel="Close"
         hitSlop={8}
         style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-        <ThemedText type="heading" themeColor="textSecondary">
-          ×
-        </ThemedText>
+        <Svg width={14} height={14} viewBox="0 0 14 14">
+          <Path
+            d="M2 2L12 12M12 2L2 12"
+            stroke={Colors.textSecondary}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </Svg>
       </Pressable>
     </View>
   );
 }
 
-// One tile per encounter, striped by how the last try went there: gold cleared, red
-// where they wiped, plain where they never got (or there's no last try yet)
-export function RaidEncounterTiles({ offer }: { offer: RaidOffer }) {
+const MAP_HEIGHT = 184;
+const TILE = 44;
+const BOSS_TILE = 60;
+const HIGH = 72;
+const LOW = 100;
+const EDGE = 46;
+const NAME_WIDTH = 84;
+
+type Stop = { x: number; y: number; size: number };
+
+// Evenly across the card, zigzagging so the path climbs to the boss
+function stops(count: number, width: number): Stop[] {
+  const step = count > 1 ? (width - 2 * EDGE) / (count - 1) : 0;
+  return Array.from({ length: count }, (_, i) => {
+    const boss = i === count - 1;
+    return {
+      x: EDGE + i * step,
+      y: (count - 1 - i) % 2 === 0 ? HIGH : LOW,
+      size: boss ? BOSS_TILE : TILE,
+    };
+  });
+}
+
+// The encounters as a map: a tile each along a dotted path, the boss's bigger. The last
+// try marks them: a check where they cleared, red with the wipe count where they gave up.
+export function RaidMap({ offer }: { offer: RaidOffer }) {
+  const [width, setWidth] = useState(0);
   const last = offer.last_time;
-  const wipedAt = last && last.cleared < last.total ? last.cleared : null;
-  const summary = !last
-    ? 'First attempt'
-    : wipedAt == null
-      ? 'Cleared last time'
-      : wipedAt === last.total - 1
-        ? 'Wiped at the boss last time'
-        : `Wiped at encounter ${wipedAt + 1} last time`;
+  const points = stops(offer.encounters.length, width);
+
   return (
-    <View style={styles.section}>
-      <View style={styles.sectionHead}>
-        <ThemedText type="label" themeColor="textMuted">
-          Encounters
+    <View style={styles.map} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={styles.mapHead}>
+        <ThemedText type="label" themeColor="textSecondary">
+          {offer.encounters.length} encounters
         </ThemedText>
-        <ThemedText
-          type="small"
-          themeColor={!last ? 'textMuted' : wipedAt == null ? 'accent' : 'danger'}>
-          {summary}
-        </ThemedText>
+        <View style={styles.reward}>
+          <PixelHeart fill={1} scale={2} />
+          <ThemedText type="pixel" themeColor="bond">
+            +{offer.bond_xp}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            each
+          </ThemedText>
+        </View>
       </View>
-      <View style={styles.tiles}>
-        {offer.encounters.map((e, i) => {
-          const stripe = !last
-            ? Colors.backgroundSelected
-            : i === wipedAt
-              ? Colors.danger
-              : i < last.cleared
-                ? Colors.accent
-                : Colors.backgroundSelected;
-          const wiped = i === wipedAt;
-          return (
-            <View
-              key={i}
-              style={[styles.tile, { borderTopColor: stripe }, wiped && styles.tileWiped]}
-              accessible
-              accessibilityLabel={`${e.boss ? 'Final boss' : `Encounter ${i + 1}`}: ${e.name ?? 'unknown'}`}>
-              <ThemedText type="pixel" style={{ color: wiped ? Colors.danger : e.boss ? RAID_COLOR : Colors.textMuted }}>
-                {e.boss ? 'BOSS' : i + 1}
-              </ThemedText>
-              <ThemedText
-                type="small"
-                themeColor={e.name == null ? 'textMuted' : 'text'}
-                numberOfLines={2}
-                style={styles.tileName}>
-                {e.name ?? '???'}
-              </ThemedText>
-            </View>
-          );
-        })}
-      </View>
+
+      {width > 0 && (
+        <>
+          <Svg
+            width={width}
+            height={MAP_HEIGHT}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none">
+            <Polyline
+              points={points.map((p) => `${p.x},${p.y}`).join(' ')}
+              fill="none"
+              stroke={`${Colors.accent}8C`}
+              strokeWidth={2}
+              strokeDasharray="2 6"
+              strokeLinecap="round"
+            />
+          </Svg>
+          {offer.encounters.map((e, i) => {
+            const { x, y, size } = points[i];
+            const cleared = last != null && i < last.cleared;
+            const wiped = last != null && i === last.cleared && last.cleared < last.total;
+            const tint = cleared ? Colors.accent : wiped ? Colors.danger : null;
+            const name = e.name ?? '???';
+            return (
+              <Fragment key={i}>
+                <View
+                  accessible
+                  accessibilityLabel={`${e.boss ? 'Final boss' : `Encounter ${i + 1}`}: ${name}${
+                    cleared ? ', cleared last time' : wiped ? ', wiped here last time' : ''
+                  }`}
+                  style={[
+                    styles.tile,
+                    {
+                      left: x - size / 2,
+                      top: y - size / 2,
+                      width: size,
+                      height: size,
+                    },
+                    e.boss && styles.bossTile,
+                    tint != null && { borderColor: wiped ? tint : `${tint}80` },
+                    wiped && { backgroundColor: `${Colors.danger}24` },
+                  ]}>
+                  {e.boss ? (
+                    <PixelIcon name="raid" scale={3} color={wiped ? Colors.danger : RAID_COLOR} />
+                  ) : (
+                    <ThemedText
+                      type="pixel"
+                      style={[styles.tileNumber, { color: tint ?? Colors.textSecondary }]}>
+                      {i + 1}
+                    </ThemedText>
+                  )}
+                  {cleared && (
+                    <View style={[styles.badge, styles.check]}>
+                      <Svg width={9} height={9} viewBox="0 0 9 9">
+                        <Path
+                          d="M1 4.5L3.5 7L8 2"
+                          stroke={Colors.onAccent}
+                          strokeWidth={1.8}
+                          fill="none"
+                        />
+                      </Svg>
+                    </View>
+                  )}
+                  {wiped && last?.wiped_attempts != null && (
+                    <View style={[styles.badge, styles.wipes]}>
+                      <ThemedText type="pixel" style={styles.wipesText}>
+                        x{last.wiped_attempts}
+                      </ThemedText>
+                    </View>
+                  )}
+                </View>
+                <View
+                  style={[styles.label, { left: x - NAME_WIDTH / 2, top: y + size / 2 + 6 }]}
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden>
+                  <ThemedText
+                    type={e.boss ? 'smallBold' : 'small'}
+                    style={[styles.name, { color: e.boss ? Colors.text : Colors.textSecondary }]}>
+                    {name}
+                  </ThemedText>
+                  {wiped && (
+                    <ThemedText type="small" themeColor="danger" style={styles.note}>
+                      wiped here last time
+                    </ThemedText>
+                  )}
+                </View>
+              </Fragment>
+            );
+          })}
+        </>
+      )}
     </View>
   );
 }
 
-// The fireteam: the odds up top, then six seats - tap someone to send them back
-export function RaidRoster({
+// The fireteam as a row of six seats: whoever's picked (tap to remove), then empty ones
+export function RaidSeats({
   size,
   picked,
-  specialists,
-  chance,
-  parts,
   avgBond,
-  trinketColor,
   onRemove,
 }: {
   size: number;
   picked: CompanionData[];
-  specialists: string[];
-  chance: number | null;
-  parts: ChancePart[];
   avgBond: number | null;
-  trinketColor: string;
   onRemove: (companion: CompanionData) => void;
 }) {
   return (
-    <View style={styles.roster}>
-      <View style={styles.rosterHead}>
-        <View style={styles.gap2}>
-          <ThemedText type="label" style={{ color: RAID_COLOR }}>
-            Fireteam · {picked.length} of {size}
-          </ThemedText>
-          {avgBond != null && (
-            <ThemedText type="small" themeColor="textSecondary">
-              avg Bond {Math.round(avgBond)}
-            </ThemedText>
-          )}
-        </View>
-        <View style={styles.odds}>
-          <ThemedText type="pixelLarge" themeColor={chance != null ? 'text' : 'textMuted'}>
-            {chance != null ? percent(chance) : '--'}
-          </ThemedText>
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <ThemedText type="label" themeColor="textMuted">
+          Fireteam · {picked.length} of {size}
+        </ThemedText>
+        {avgBond != null && (
           <ThemedText type="small" themeColor="textSecondary">
-            to clear
+            avg Bond {Math.round(avgBond)}
           </ThemedText>
-        </View>
+        )}
       </View>
-
-      {chance != null && parts.length > 0 && (
-        <OddsBar parts={parts} chance={chance} trinketColor={trinketColor} />
-      )}
-
       <View style={styles.seats}>
         {Array.from({ length: size }, (_, i) => {
           const member = picked[i];
-          if (!member) {
-            return (
-              <View key={`empty-${i}`} style={styles.seat} accessible accessibilityLabel="Empty seat">
-                <View style={styles.emptySeat}>
-                  <ThemedText type="pixel" style={{ color: RAID_COLOR }}>
-                    +
-                  </ThemedText>
-                </View>
-                <ThemedText type="small" themeColor="textMuted">
-                  Empty seat
-                </ThemedText>
-              </View>
-            );
-          }
-          const specialty = specialists.includes(member.id)
-            ? isGeneralist(member)
-              ? 'All-rounder'
-              : 'Specialty'
-            : null;
-          return (
+          return member ? (
             <Pressable
               key={member.id}
               onPress={() => onRemove(member)}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${member.name}`}
               style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
-              <View style={styles.shadow} />
-              <Animated.View entering={FadeIn.duration(200)}>
+              <Animated.View entering={FadeIn.duration(200)} style={styles.seatSprite}>
                 <Companion
                   companion={member}
                   variant={member.variants.find((v) => v.id === member.look)}
                   scale={1}
                 />
               </Animated.View>
-              <ThemedText type="smallBold" numberOfLines={1}>
-                {member.name}
-              </ThemedText>
-              {specialty ? (
-                <ThemedText type="small" themeColor="accent" numberOfLines={1}>
-                  {specialty}
-                </ThemedText>
-              ) : (
-                <ThemedText type="small" themeColor="bond">
-                  Bond {member.bond.level}
-                </ThemedText>
-              )}
             </Pressable>
+          ) : (
+            <View
+              key={`empty-${i}`}
+              style={[styles.seat, styles.emptySeat]}
+              accessible
+              accessibilityLabel="Empty seat">
+              <ThemedText type="pixel" themeColor="textMuted">
+                +
+              </ThemedText>
+            </View>
           );
         })}
       </View>
@@ -218,174 +258,52 @@ export function RaidRoster({
   );
 }
 
-const PART_COLORS: Record<ChancePart['kind'], string> = {
-  base: Colors.textMuted,
-  fireteam: Colors.arc,
-  specialty: Colors.accent,
-  friends: Colors.bond,
-  trinkets: Colors.accent,
-  cap: Colors.textMuted,
-};
-const PART_NAMES: Record<ChancePart['kind'], string> = {
-  base: 'base',
-  fireteam: 'fireteam',
-  specialty: 'specialists',
-  friends: 'friends',
-  trinkets: 'trinkets',
-  cap: 'cap',
-};
-
-// The odds as a bar, one colored piece per source, with the numbers in a line under it.
-// A cap trims the pieces to fit (the bar is the chance), and the legend says by how much.
-function OddsBar({ parts, chance, trinketColor }: { parts: ChancePart[]; chance: number; trinketColor: string }) {
-  const color = (kind: ChancePart['kind']) => (kind === 'trinkets' ? trinketColor : PART_COLORS[kind]);
-  const gains = parts.filter((p) => p.amount > 0);
-  const total = gains.reduce((sum, p) => sum + p.amount, 0);
-  const scale = total > 0 ? Math.min(1, chance / total) : 0;
-  const whole = wholePercents(
-    parts.map((p) => p.amount),
-    chance,
-  );
-  const shown = parts
-    .map((part, i) => ({ part, value: whole[i] }))
-    .filter(({ part, value }) => part.kind === 'base' || value !== 0);
-  return (
-    <View
-      style={styles.gap6}
-      accessible
-      accessibilityLabel={`Odds: ${shown.map(({ part, value }) => `${value} percent ${PART_NAMES[part.kind]}`).join(', ')}`}>
-      <View style={styles.bar}>
-        {gains.map((p) => (
-          <View key={p.kind} style={{ width: `${p.amount * scale * 100}%`, backgroundColor: color(p.kind) }} />
-        ))}
-      </View>
-      <View style={styles.legend}>
-        {shown.map(({ part, value }) => (
-          <ThemedText key={part.kind} type="small" themeColor="textSecondary">
-            <ThemedText type="smallBold" style={{ color: part.kind === 'base' ? Colors.text : color(part.kind) }}>
-              {part.kind === 'base' ? '' : value > 0 ? '+' : '−'}
-              {Math.abs(value)}
-            </ThemedText>{' '}
-            {PART_NAMES[part.kind]}
-          </ThemedText>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-// Whoever isn't picked, in a sideways strip. The one with you shows at the end, greyed.
-export function RaidBench({
-  candidates,
-  specialists,
-  withYou,
-  onAdd,
+// The odds, big, with the bar under them (components/odds-bar.tsx). Friend and trinket
+// rows go in as children.
+export function RaidOdds({
+  chance,
+  baseSuccess,
+  picking,
+  parts,
+  trinketColor,
+  children,
 }: {
-  candidates: CompanionData[];
-  specialists: string[];
-  withYou: CompanionData | undefined;
-  onAdd: (companion: CompanionData) => void;
+  chance: number | null;
+  baseSuccess: number;
+  // Someone's picked, so a missing chance means they can't go
+  picking: boolean;
+  parts: ChancePart[];
+  trinketColor: string;
+  children?: ReactNode;
 }) {
   return (
-    <View style={styles.section}>
-      <ThemedText type="label" themeColor="textMuted">
-        Bench · tap to add
-      </ThemedText>
-      {/* Bleeds to the screen edges so tiles scroll out from under the margin */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.bleed}
-        contentContainerStyle={styles.strip}>
-        {candidates.length === 0 && !withYou && (
-          <ThemedText type="small" themeColor="textMuted">
-            Everyone&apos;s in.
-          </ThemedText>
-        )}
-        {candidates.map((companion) => {
-          const away = isAway(companion);
-          const specialty = specialists.includes(companion.id)
-            ? isGeneralist(companion)
-              ? 'All-rounder'
-              : 'Specialty'
-            : null;
-          return (
-            <Pressable
-              key={companion.id}
-              onPress={() => onAdd(companion)}
-              disabled={away}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: away }}
-              accessibilityLabel={`Add ${companion.name}${specialty ? `, ${specialty}` : ''}${away ? ', away' : ''}`}
-              style={({ pressed }) => [styles.benchTile, away && styles.dimmed, pressed && styles.pressed]}>
-              <Companion
-                companion={companion}
-                variant={companion.variants.find((v) => v.id === companion.look)}
-                scale={1}
-              />
-              <ThemedText type="smallBold" numberOfLines={1}>
-                {companion.name}
-              </ThemedText>
-              <ThemedText
-                type="small"
-                themeColor={away ? 'textMuted' : specialty ? 'accent' : 'bond'}
-                numberOfLines={1}>
-                {away ? `Back in ${timeUntil(companion.away_until!)}` : (specialty ?? `Bond ${companion.bond.level}`)}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
-        {withYou && (
-          <View
-            style={[styles.benchTile, styles.withYou]}
-            accessible
-            accessibilityLabel={`${withYou.name}, with you, so staying home`}>
-            <View style={styles.dimmed}>
-              <Companion
-                companion={withYou}
-                variant={withYou.variants.find((v) => v.id === withYou.look)}
-                scale={1}
-              />
-            </View>
-            <ThemedText type="smallBold" themeColor="textSecondary" numberOfLines={1}>
-              {withYou.name}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textMuted">
-              with you
-            </ThemedText>
-          </View>
-        )}
-      </ScrollView>
+    <View style={styles.odds}>
+      <View style={styles.oddsHead}>
+        <ThemedText
+          type="pixelLarge"
+          themeColor={chance != null ? (chance >= 0.75 ? 'accent' : 'text') : 'textMuted'}>
+          {chance != null ? percent(chance) : picking ? '--' : percent(baseSuccess)}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {chance != null ? 'chance they clear it' : picking ? "can't go yet" : 'base odds'}
+        </ThemedText>
+      </View>
+      <OddsBar parts={parts} chance={chance ?? baseSuccess} trinketColor={trinketColor} />
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
-  dimmed: { opacity: 0.45 },
-  center: { textAlign: 'center' },
-  gap2: { gap: 2 },
-  gap6: { gap: 6 },
-  bleed: { marginHorizontal: -Spacing.three },
+  grow: { flex: 1, gap: 2 },
 
   header: {
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingTop: Spacing.two,
-    paddingHorizontal: Spacing.five,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.three - 4,
   },
-  glow: {
-    position: 'absolute',
-    top: -Spacing.three,
-    width: 180,
-    height: 140,
-    experimental_backgroundImage: `radial-gradient(circle at 50% 50%, ${RAID_COLOR}55 0%, ${RAID_COLOR}00 65%)`,
-  },
-  headerText: { alignItems: 'center', gap: 2 },
   close: {
-    position: 'absolute',
-    top: Spacing.three,
-    right: 0,
     width: 40,
     height: 40,
     borderRadius: Radius.pill,
@@ -396,76 +314,90 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  section: { gap: Spacing.two },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: Spacing.two },
-  tiles: { flexDirection: 'row', gap: 6 },
-  tile: {
-    flex: 1,
-    minHeight: 72,
-    justifyContent: 'space-between',
-    gap: Spacing.one,
-    padding: Spacing.two,
-    paddingBottom: 6,
-    borderRadius: Radius.md,
-    borderTopWidth: 3,
-    backgroundColor: Colors.backgroundElement,
-  },
-  tileWiped: { backgroundColor: `${Colors.danger}1F` },
-  tileName: { fontSize: 12, lineHeight: 15 },
-
-  roster: {
-    gap: Spacing.three - 4,
-    padding: Spacing.three - 2,
+  map: {
+    height: MAP_HEIGHT,
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: `${RAID_COLOR}59`,
     backgroundColor: Colors.backgroundElement,
-    experimental_backgroundImage: `linear-gradient(180deg, ${RAID_COLOR}2E 0%, ${RAID_COLOR}05 100%)`,
-  },
-  rosterHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  odds: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  bar: {
-    flexDirection: 'row',
-    height: 6,
-    borderRadius: 3,
+    experimental_backgroundImage: `linear-gradient(180deg, ${RAID_COLOR}26 0%, ${RAID_COLOR}00 100%)`,
     overflow: 'hidden',
-    backgroundColor: `${Colors.text}1A`,
   },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three - 4, rowGap: 2 },
-  seats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.one },
-  seat: { width: '33.333%', alignItems: 'center', minHeight: 100 },
-  shadow: {
+  mapHead: {
     position: 'absolute',
-    top: 54,
-    width: 46,
-    height: 10,
-    borderRadius: 23,
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    top: Spacing.two,
+    left: Spacing.three - 2,
+    right: Spacing.three - 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  emptySeat: {
-    width: 52,
-    height: 52,
-    marginTop: 6,
-    marginBottom: 6,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: `${RAID_COLOR}8C`,
+  reward: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  tile: {
+    position: 'absolute',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: `${Colors.text}1F`,
+    backgroundColor: Colors.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  strip: { gap: Spacing.two, paddingHorizontal: Spacing.three },
-  benchTile: {
-    width: 100,
+  bossTile: { borderRadius: Radius.md + 2, borderWidth: 1.5 },
+  tileNumber: { fontSize: 24, lineHeight: 26 },
+  badge: {
+    position: 'absolute',
+    top: -7,
+    right: -7,
+    height: 18,
+    borderRadius: 9,
     alignItems: 'center',
-    paddingTop: Spacing.one,
-    paddingBottom: Spacing.two,
+    justifyContent: 'center',
+  },
+  check: { width: 18, backgroundColor: Colors.accent },
+  wipes: { paddingHorizontal: 5, backgroundColor: Colors.danger },
+  wipesText: { fontSize: 16, lineHeight: 18, color: Colors.background },
+  label: {
+    position: 'absolute',
+    width: NAME_WIDTH,
+    alignItems: 'center',
+    gap: 1,
+  },
+  name: { fontSize: 11, lineHeight: 14, textAlign: 'center' },
+  note: { fontSize: 10, lineHeight: 13, textAlign: 'center' },
+
+  section: { gap: Spacing.two },
+  sectionHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
     paddingHorizontal: Spacing.one,
+  },
+  seats: { flexDirection: 'row', gap: 6 },
+  seat: {
+    flex: 1,
+    height: 62,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.backgroundElement,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  // The sprite is a touch wider than the seat; let it stand over the edges
+  seatSprite: { width: 64, alignItems: 'center' },
+  emptySeat: {
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: `${RAID_COLOR}80`,
+  },
+
+  odds: {
+    gap: Spacing.two + 2,
+    padding: Spacing.three - 2,
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.backgroundElement,
   },
-  withYou: { borderStyle: 'dashed', backgroundColor: 'transparent' },
+  oddsHead: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
 });

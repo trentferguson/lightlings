@@ -1,5 +1,5 @@
-// The weekly raid's pieces: the slim strip above Today's board and the report's scene
-// and encounter rows. The send sheet's are in raid-send.tsx.
+// The weekly raid's pieces: its card above Today's board and the report's scene and
+// encounter rows. The send sheet's are in raid-send.tsx.
 // Design: docs/other/expeditions-design.md (Raids).
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -18,20 +18,32 @@ const RAID_COLOR = Colors.void;
 
 const SEAT = 64;
 
-export function RaidStrip({ raid, now, onPress }: { raid: RaidView; now: Date; onPress: () => void }) {
+// The weekly raid's card above Today's board: the name, one bar per encounter and the
+// countdown. Open, the bars are how the last try went and it shows the best odds; once
+// back they're this week's.
+export function RaidStrip({
+  raid,
+  now,
+  onPress,
+}: {
+  raid: RaidView;
+  now: Date;
+  onPress: () => void;
+}) {
   const left = timeUntil(raid.week_end, now);
   if (raid.status === 'locked' || !raid.offer) {
     return (
-      <View style={[styles.strip, styles.stripQuiet]} accessible accessibilityLabel={`Raids unlock at level ${raid.unlock_level}`}>
-        <View style={[styles.tile, styles.tileQuiet]}>
-          <PixelIcon name="raid" scale={3} color={Colors.textMuted} />
-        </View>
+      <View
+        style={[styles.strip, styles.quiet]}
+        accessible
+        accessibilityLabel={`Raids unlock at level ${raid.unlock_level}`}>
+        <RaidTile color={Colors.textMuted} quiet />
         <View style={styles.grow}>
-          <ThemedText type="label" themeColor="textMuted">
+          <ThemedText type="heading" themeColor="textSecondary">
             Weekly raid
           </ThemedText>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            Raids unlock at level {raid.unlock_level}
+          <ThemedText type="small" themeColor="textMuted">
+            Unlocks at level {raid.unlock_level}
           </ThemedText>
         </View>
       </View>
@@ -39,56 +51,105 @@ export function RaidStrip({ raid, now, onPress }: { raid: RaidView; now: Date; o
   }
 
   const offer = raid.offer;
-  const open = raid.status === 'open';
-  const status = open
-    ? `${offer.fireteam} seats · ${left} left`
-    : raid.result === 'cleared'
-      ? `Cleared · next raid in ${left}`
-      : raid.result === 'wiped'
-        ? `Wiped · next raid in ${left}`
-        : 'In progress';
+  const name = (
+    <ThemedText type="heading" numberOfLines={1} style={styles.name}>
+      {offer.activity}
+    </ThemedText>
+  );
 
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!open}
-      accessibilityRole="button"
-      accessibilityLabel={`Weekly raid: ${offer.activity}, ${status}`}
-      style={({ pressed }) => pressed && styles.pressed}>
-      <View style={[styles.strip, !open && styles.stripQuiet]}>
-        <View style={styles.tile}>
-          <PixelIcon name="raid" scale={3} color={open ? Colors.accent : Colors.textMuted} />
-        </View>
-        <View style={styles.grow}>
-          <View style={styles.inline}>
-            <ThemedText type="label" themeColor={open ? 'accent' : 'textMuted'}>
-              Weekly raid
-            </ThemedText>
-            <ThemedText type="small" themeColor="textMuted" numberOfLines={1} style={styles.shrink}>
-              · {status}
-            </ThemedText>
+  if (raid.status === 'open') {
+    const odds = offer.best_chance != null ? `, ${percent(offer.best_chance)} odds` : '';
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Weekly raid: ${offer.activity}, ${left} left${odds}`}
+        style={({ pressed }) => pressed && styles.pressed}>
+        <View style={styles.strip}>
+          <RaidTile color={Colors.accent} />
+          <View style={styles.grow}>
+            {name}
+            <View style={styles.inline}>
+              <EncounterPips raid={raid} />
+              <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
+                {left} left
+              </ThemedText>
+            </View>
           </View>
-          <ThemedText type="heading" numberOfLines={1}>
-            {offer.activity}
-          </ThemedText>
-        </View>
-        {open && offer.best_chance != null && (
-          <View style={styles.stripOdds}>
-            <ThemedText type="pixel" style={{ color: RAID_COLOR }}>
-              {percent(offer.best_chance)}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textMuted">
-              best odds
-            </ThemedText>
-          </View>
-        )}
-        {open && (
+          {offer.best_chance != null && (
+            <View style={styles.odds}>
+              <ThemedText type="pixel" style={{ color: RAID_COLOR }}>
+                {percent(offer.best_chance)}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textMuted">
+                odds
+              </ThemedText>
+            </View>
+          )}
           <ThemedText type="heading" themeColor="textMuted">
             ›
           </ThemedText>
-        )}
+        </View>
+      </Pressable>
+    );
+  }
+
+  const status = !raid.result ? 'Fireteam inside' : `next in ${left}`;
+  const how = raid.result === 'cleared' ? 'cleared, ' : raid.result === 'wiped' ? 'wiped, ' : '';
+  return (
+    <View
+      style={[styles.strip, styles.quiet]}
+      accessible
+      accessibilityLabel={`Weekly raid: ${offer.activity}, ${how}${raid.result ? `next raid in ${left}` : 'fireteam inside'}`}>
+      <RaidTile color={Colors.textMuted} />
+      <View style={styles.grow}>
+        {name}
+        <View style={styles.inline}>
+          <EncounterPips raid={raid} />
+          <ThemedText
+            type="small"
+            numberOfLines={1}
+            style={{ color: raid.result ? Colors.textMuted : Colors.arc }}>
+            {status}
+          </ThemedText>
+        </View>
       </View>
-    </Pressable>
+    </View>
+  );
+}
+
+function RaidTile({ color, quiet }: { color: string; quiet?: boolean }) {
+  return (
+    <View style={[styles.tile, quiet && styles.tileQuiet]}>
+      <PixelIcon name="raid" scale={3} color={color} />
+    </View>
+  );
+}
+
+// One bar per encounter (the boss's wider): gold for cleared, red where they wiped.
+// Open, that's the last try at this raid; once back, this week's.
+function EncounterPips({ raid }: { raid: RaidView }) {
+  const offer = raid.offer!;
+  const cleared =
+    raid.status === 'open'
+      ? (offer.last_time?.cleared ?? null)
+      : raid.result
+        ? (raid.cleared ?? (raid.result === 'cleared' ? offer.encounters.length : 0))
+        : null;
+  return (
+    <View style={styles.pips}>
+      {offer.encounters.map((e, i) => (
+        <View
+          key={i}
+          style={[
+            styles.pip,
+            e.boss && styles.bossPip,
+            cleared != null && i < cleared && { backgroundColor: Colors.accent },
+            cleared != null && i === cleared && { backgroundColor: Colors.danger },
+          ]}
+        />
+      ))}
+    </View>
   );
 }
 
@@ -177,7 +238,9 @@ export function RaidReport({ raid }: { raid: RaidProgress }) {
           </View>
           <ThemedText type="small" themeColor="textMuted" style={styles.grow}>
             Never reached:{' '}
-            {others > 0 ? `${others} encounter${others === 1 ? '' : 's'} and the final boss` : 'the final boss'}
+            {others > 0
+              ? `${others} encounter${others === 1 ? '' : 's'} and the final boss`
+              : 'the final boss'}
           </ThemedText>
         </View>
       )}
@@ -192,7 +255,6 @@ function markerColor(result: 'cleared' | 'wiped'): string {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   grow: { flex: 1, gap: 2, minWidth: 0 },
-  shrink: { flexShrink: 1 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
 
   strip: {
@@ -207,7 +269,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.backgroundElement,
     experimental_backgroundImage: `linear-gradient(90deg, ${RAID_COLOR}29 0%, ${RAID_COLOR}00 70%)`,
   },
-  stripQuiet: { borderColor: Colors.border, experimental_backgroundImage: 'none' },
+  quiet: { borderColor: Colors.border, experimental_backgroundImage: 'none' },
   tile: {
     width: 44,
     height: 44,
@@ -217,15 +279,33 @@ const styles = StyleSheet.create({
     backgroundColor: `${Colors.accent}24`,
   },
   tileQuiet: { backgroundColor: Colors.backgroundSelected },
-  stripOdds: { alignItems: 'flex-end' },
+  name: { fontSize: 20, lineHeight: 24 },
+  odds: { alignItems: 'flex-end' },
+  pips: { flexDirection: 'row', gap: 3 },
+  pip: {
+    width: 16,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: `${Colors.text}24`,
+  },
+  bossPip: { width: 26 },
 
   scene: { borderRadius: Radius.md },
   sceneRow: { position: 'absolute', bottom: Spacing.two, height: SEAT },
   sceneSeat: { position: 'absolute', bottom: 0 },
 
   report: { gap: Spacing.two },
-  row: { flexDirection: 'row', gap: Spacing.three - 4, alignItems: 'flex-start' },
-  rowMarker: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
+  row: {
+    flexDirection: 'row',
+    gap: Spacing.three - 4,
+    alignItems: 'flex-start',
+  },
+  rowMarker: {
+    width: 16,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   unreached: {
     width: 10,
     height: 10,
