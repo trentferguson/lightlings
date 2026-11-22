@@ -311,6 +311,8 @@ export type Friendship = {
   bonus: number;
   next_tier: string | null;
   next_at: number | null;
+  // Previews only: false when this pair's bonus doesn't count (only the strongest few do)
+  counts?: boolean;
 };
 
 // A friendship seen from one companion: companion_id is the other one
@@ -460,6 +462,8 @@ export type ExpeditionOffer = {
   type_name: string;
   // Most companions that can go
   fireteam: number;
+  // The bonus for each team size (index 0 = one companion), before the Bond weight
+  fireteam_bonus?: number[];
   hours: number;
   base_success: number;
   bond_xp: number;
@@ -499,6 +503,52 @@ export type Expedition = {
   report: string[] | null;
   // null until they're back, or if they found nothing
   loot: ExpeditionLoot | null;
+  // Raids only, once they're back
+  raid?: RaidProgress | null;
+};
+
+// A raid encounter as the offer shows it: name is null for a boss nobody has reached
+export type RaidEncounterPreview = { name: string | null; boss: boolean };
+
+export type RaidOffer = ExpeditionOffer & {
+  encounters: RaidEncounterPreview[];
+  // How the latest earlier try at this raid went
+  last_time: {
+    cleared: number;
+    total: number;
+    wiped_at: string | null;
+    wiped_attempts: number | null;
+  } | null;
+  // The best odds anyone on the bench could get; null once it's sent
+  best_chance: number | null;
+};
+
+export type RaidView = {
+  status: 'locked' | 'open' | 'sent';
+  unlock_level: number;
+  week_start: string;
+  week_end: string;
+  // null while locked
+  offer: RaidOffer | null;
+  expedition_id: number | null;
+  // Once this week's raid is back
+  result: 'cleared' | 'wiped' | null;
+  cleared: number | null;
+};
+
+// How far a raid got - only the encounters they reached
+export type RaidProgress = {
+  total: number;
+  cleared: number;
+  encounters: {
+    name: string;
+    boss: boolean;
+    result: 'cleared' | 'wiped';
+    // Tries it took, or wipes before they gave up
+    attempts: number;
+    // Only the encounter that decided it (the wipe, or the last on a clear) has one
+    line: string | null;
+  }[];
 };
 
 export type ExpeditionsResponse = {
@@ -507,14 +557,18 @@ export type ExpeditionsResponse = {
   offers: ExpeditionOffer[];
   expeditions: Expedition[];
   friendships: Friendship[];
+  // This week's raid; missing from older servers, null when none are set up
+  raid?: RaidView | null;
 };
 
 // chance is null when this fireteam can't go - problem says why. friends: each
 // pair on the fireteam (their bonus is already in chance).
 export type ChancePart = {
-  kind: 'base' | 'fireteam' | 'bond' | 'specialty' | 'friends' | 'trinkets' | 'cap';
+  kind: 'base' | 'fireteam' | 'specialty' | 'friends' | 'trinkets' | 'cap';
   // Negative for "cap" (the total was over the cap)
   amount: number;
+  // fireteam only: the team's average best Bond level, which scaled it
+  avg_bond?: number | null;
 };
 
 export type ExpeditionPreview = {

@@ -23,6 +23,7 @@ import Animated, {
 import { Companion } from '@/components/companion';
 import { SceneSky, TrailDots } from '@/components/expedition-scene';
 import { FriendshipUp, pairNames } from '@/components/friendship';
+import { RaidReport, RaidScene, raidSummary } from '@/components/raid';
 import { ThemedText } from '@/components/themed-text';
 import { TrinketSprite } from '@/components/trinket-sprite';
 import { Card } from '@/components/ui/card';
@@ -146,16 +147,20 @@ export function FireteamSprites({
   team,
   scale = 1,
   celebrate = 0,
+  step,
 }: {
   team: CompanionData[];
   scale?: number;
   // Bump to make them all hop
   celebrate?: number;
+  // Distance from one sprite to the next (default: a tight, overlapping line)
+  step?: number;
 }) {
+  const overlap = step == null ? styles.spriteOverlap : { marginLeft: step - SPRITE * scale };
   return (
     <View style={styles.sprites}>
       {team.map((companion, i) => (
-        <View key={companion.id} style={i > 0 && styles.spriteOverlap}>
+        <View key={companion.id} style={i > 0 && overlap}>
           <Companion
             companion={companion}
             variant={companion.variants.find((v) => v.id === companion.look)}
@@ -274,7 +279,8 @@ export function ExpeditionCard({
             {expedition.activity}
           </ThemedText>
           <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
-            {expedition.type_name} · {team.map((c) => c.name).join(', ')}
+            {expedition.type_name} ·{' '}
+            {team.length > 3 ? `${team.length} companions` : team.map((c) => c.name).join(', ')}
           </ThemedText>
           {!back && expedition.runs_counted > 0 && (
             <ThemedText type="small" themeColor="arc">
@@ -334,7 +340,8 @@ function Journey({
   const [width, setWidth] = useState(0);
   const reduceMotion = useReducedMotion();
   const color = kindColor(kind);
-  const groupWidth = SPRITE + SPRITE_STEP * Math.max(0, team.length - 1);
+  const step = spriteStep(team.length, width, back);
+  const groupWidth = SPRITE + step * Math.max(0, team.length - 1);
   // Walk from the left edge until the leader's toes reach the destination
   const travel = Math.max(0, width - EDGE * 2 - DESTINATION - groupWidth + 12);
   const left = useSharedValue<number>(EDGE);
@@ -371,7 +378,7 @@ function Journey({
       </View>
 
       <Animated.View style={[styles.walkers, walkStyle]} pointerEvents="none">
-        <FireteamSprites team={team} celebrate={back ? 1 : 0} />
+        <FireteamSprites team={team} celebrate={back ? 1 : 0} step={step} />
       </Animated.View>
 
       {back && <Tag label="Back!" color={Colors.accent} style={styles.backTag} />}
@@ -385,6 +392,15 @@ function Journey({
       )}
     </SceneSky>
   );
+}
+
+// A big fireteam (a raid) spreads out along the trail instead of piling up: as wide as
+// leaves room to walk, or the whole trail once they're back
+function spriteStep(count: number, width: number, back: boolean): number {
+  if (count <= 3 || !width) return SPRITE_STEP;
+  const trail = width - EDGE * 2 - DESTINATION;
+  const room = trail * (back ? 1 : 0.7) - SPRITE;
+  return Math.max(SPRITE_STEP, Math.min(SPRITE - 8, Math.floor(room / (count - 1))));
 }
 
 // "an Exotic", "a Rare"
@@ -493,31 +509,51 @@ export function ReportCard({
 }) {
   const names = new Map(team.map((c) => [c.id, c.name]));
   const success = !!expedition.success;
+  const raid = expedition.raid;
+  const story = expedition.report ?? [];
   return (
     <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(200)}>
       <Card style={[styles.card, styles.reportCard]}>
         <ThemedText type="label" themeColor="accent">
-          Expedition report
+          {raid ? 'Raid report' : 'Expedition report'}
         </ThemedText>
         <ExpeditionHeader
           kind={expedition.kind}
           title={expedition.activity}
-          subtitle={expedition.type_name}
+          subtitle={raid ? raidSummary(raid) : expedition.type_name}
           right={
             <Tag label={success ? 'Cleared' : 'Wiped'} color={success ? Colors.accent : Colors.danger} />
           }
         />
 
-        <View style={styles.reportBody}>
-          <FireteamSprites team={team} />
-          <View style={styles.reportLines}>
-            {(expedition.report ?? []).map((line) => (
-              <ThemedText key={line} type="small" themeColor="text">
-                {line}
-              </ThemedText>
-            ))}
+        {raid ? (
+          // Up to six companions don't fit beside the text: the scene goes on top and the
+          // story runs full width under it
+          <>
+            <RaidScene raid={raid} team={team} />
+            {story.length > 0 && (
+              <View style={styles.reportLines}>
+                {story.map((line) => (
+                  <ThemedText key={line} type="small" themeColor="text">
+                    {line}
+                  </ThemedText>
+                ))}
+              </View>
+            )}
+            <RaidReport raid={raid} />
+          </>
+        ) : (
+          <View style={styles.reportBody}>
+            <FireteamSprites team={team} />
+            <View style={styles.reportLines}>
+              {story.map((line) => (
+                <ThemedText key={line} type="small" themeColor="text">
+                  {line}
+                </ThemedText>
+              ))}
+            </View>
           </View>
-        </View>
+        )}
 
         {expedition.loot && <LootReveal loot={expedition.loot} />}
 
@@ -530,7 +566,15 @@ export function ReportCard({
         ))}
 
         <View style={styles.footer}>
-          <Reward bond={expedition.bond_xp ?? 0} each={team.length > 1} />
+          <View style={styles.footerReward}>
+            <Reward bond={expedition.bond_xp ?? 0} each={team.length > 1} />
+            {/* A wipe pays far less than the raid's +480 - say why */}
+            {raid && !success && (
+              <ThemedText type="small" themeColor="textMuted">
+                More the further they get
+              </ThemedText>
+            )}
+          </View>
           <PillButton label="Nice" onPress={onDismiss} variant="ghost" small />
         </View>
       </Card>
@@ -630,6 +674,7 @@ const styles = StyleSheet.create({
   sprites: { flexDirection: 'row', alignItems: 'flex-end' },
   spriteOverlap: { marginLeft: -Spacing.four },
 
+  footerReward: { gap: 2, flexShrink: 1 },
   reportBody: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   reportLines: { flex: 1, gap: Spacing.two },
 

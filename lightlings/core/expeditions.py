@@ -14,12 +14,14 @@ from pydantic import BaseModel, field_validator, model_validator
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from .bond import BondInfo, get_bond_rules, run_awards
+from .bond import BondInfo, get_bond_rules, max_bond_level, run_awards
+from .bounties import week_start
 from .catalog import get_content_dir
 from .companion_state import current_state
 from .companions import Companion, display_name, display_names, get_companions
 from .config import load_config
 from .db import Completion, Content, Expedition, Goal, utcnow
+from .progress import current_level
 from .trinkets import (
     Trinket,
     ability_view,
@@ -43,10 +45,19 @@ logger = logging.getLogger(__name__)
 
 
 class SuccessDef(BaseModel):
-    per_extra_companion: float
-    per_bond_level: float
     specialty: float
+    # Only this many specialists and friend pairs count, so a big fireteam can't stack them
+    max_specialists: int = 2
+    max_friend_pairs: int = 2
+    # A companion's share of the fireteam bonus at Bond 1, rising to all of it at max Bond
+    bond_weight_min: float = 0.5
     cap: float
+
+    @model_validator(mode="after")
+    def _sane(self) -> SuccessDef:
+        if not 0 <= self.bond_weight_min <= 1:
+            raise ValueError("success.bond_weight_min must be between 0 and 1")
+        return self
 
 
 class LootDef(BaseModel):
@@ -84,9 +95,14 @@ class TypeDef(BaseModel):
     fireteam: int
     hours: float
     base_success: float
+    # The bonus for a team of each size, index 0 = one companion; scaled by the team's Bond
+    fireteam_bonus: list[float]
     # Bond categories (bond.yaml) to match against companion specialties
     categories: list[str] = []
     rewards: RewardsDef
+    # Override the top-level success.cap and failure_bond for this type
+    cap: float | None = None
+    failure_bond: float | None = None
 
     @model_validator(mode="after")
     def _sane(self) -> TypeDef:
@@ -96,6 +112,19 @@ class TypeDef(BaseModel):
             raise ValueError(f"{self.kind}: hours must be above 0")
         if not 0 < self.base_success <= 1:
             raise ValueError(f"{self.kind}: base_success must be between 0 and 1")
+        if len(self.fireteam_bonus) != self.fireteam:
+            raise ValueError(
+                f"{self.kind}: fireteam_bonus needs one value per team size "
+                f"({self.fireteam}), got {len(self.fireteam_bonus)}"
+            )
+        if any(not 0 <= b <= 1 for b in self.fireteam_bonus):
+            raise ValueError(f"{self.kind}: fireteam_bonus values must be between 0 and 1")
+        if self.fireteam_bonus != sorted(self.fireteam_bonus):
+            raise ValueError(f"{self.kind}: fireteam_bonus can't go down as the team grows")
+        for name in ("cap", "failure_bond"):
+            value = getattr(self, name)
+            if value is not None and not 0 <= value <= 1:
+                raise ValueError(f"{self.kind}: {name} must be between 0 and 1")
         return self
 
 
@@ -110,10 +139,13 @@ REPORT_PLACEHOLDERS: dict[str, set[str]] = {
 }
 
 
+def _placeholders(line: str) -> set[str]:
+    return {f for _, f, _, _ in string.Formatter().parse(line) if f is not None}
+
+
 def _check_placeholders(line: str, allowed: set[str], section: str) -> None:
     # A typo like {activty} fails at startup, not inside a report
-    used = {f for _, f, _, _ in string.Formatter().parse(line) if f is not None}
-    unknown = used - allowed
+    unknown = _placeholders(line) - allowed
     if unknown:
         hint = ", ".join(f"{{{p}}}" for p in sorted(allowed))
         raise ValueError(
@@ -189,6 +221,69 @@ class FriendshipDef(BaseModel):
         return tiers
 
 
+# Raid encounter lines can also name a random companion on the fireteam
+ENCOUNTER_PLACEHOLDERS = {"encounter", "companion", "other", "fireteam", "activity"}
+
+
+class EncounterDef(BaseModel):
+    name: str
+    # How likely a wipe lands here, relative to the raid's other encounters
+    difficulty: float = 1
+    boss: bool = False
+    # Hand-written lines, used instead of the shared raid ones
+    cleared: list[str] = []
+    wiped: list[str] = []
+
+    @model_validator(mode="after")
+    def _sane(self) -> EncounterDef:
+        if self.difficulty <= 0:
+            raise ValueError(f"encounter '{self.name}': difficulty must be above 0")
+        for line in self.cleared + self.wiped:
+            _check_placeholders(line, ENCOUNTER_PLACEHOLDERS, f"encounter '{self.name}'")
+        return self
+
+
+class RaidDef(BaseModel):
+    # Our own raids, not D2's: expedition-only, so there's no catalog content behind them
+    id: str
+    name: str
+    location: str | None = None
+    # Bond categories whose specialists count this time (instead of the type's categories)
+    favors: list[str] = []
+    encounters: list[EncounterDef]
+
+    @model_validator(mode="after")
+    def _sane(self) -> RaidDef:
+        if not self.encounters:
+            raise ValueError(f"raid '{self.id}' needs at least one encounter")
+        # The report only shows the line of the encounter that decided it
+        early = [e.name for e in self.encounters[:-1] if e.cleared]
+        if early:
+            raise ValueError(f"raid '{self.id}': only the last encounter can have `cleared` "
+                             f"lines, they'd never show ({', '.join(early)})")
+        return self
+
+
+class RaidRulesDef(BaseModel):
+    unlock_level: int = 1
+    # A wipe pays the type's failure_bond plus this share for every encounter cleared first
+    bond_per_encounter: float = 0
+    type: TypeDef
+    # Shared encounter lines, for encounters without their own
+    cleared: list[str]
+    wiped: list[str]
+
+    @model_validator(mode="after")
+    def _sane(self) -> RaidRulesDef:
+        for section in ("cleared", "wiped"):
+            # A companion raiding alone has nobody to be {other}
+            if all("other" in _placeholders(line) for line in getattr(self, section)):
+                raise ValueError(f"raid needs at least one `{section}` line without {{other}}")
+        for line in self.cleared + self.wiped:
+            _check_placeholders(line, ENCOUNTER_PLACEHOLDERS, "raid")
+        return self
+
+
 class ExpeditionRules(BaseModel):
     board_size: int
     run_speedup_minutes: float
@@ -199,6 +294,8 @@ class ExpeditionRules(BaseModel):
     report: ReportDef
     loot: LootRulesDef = LootRulesDef()
     friendship: FriendshipDef = FriendshipDef()
+    raid: RaidRulesDef | None = None
+    raids: list[RaidDef] = []
 
     @field_validator("types")
     @classmethod
@@ -208,8 +305,24 @@ class ExpeditionRules(BaseModel):
             raise ValueError("each kind can only appear once in types")
         return types
 
-    def type_for(self, kind: str) -> TypeDef | None:
+    @model_validator(mode="after")
+    def _raids_sane(self) -> ExpeditionRules:
+        if self.raids and self.raid is None:
+            raise ValueError("raids need the `raid:` rules (its type, lines and unlock level)")
+        if self.raid and self.type_for(self.raid.type.kind, raids=False):
+            raise ValueError(f"'{self.raid.type.kind}' is the raid kind - it can't be in types too")
+        ids = [r.id for r in self.raids]
+        if len(ids) != len(set(ids)):
+            raise ValueError("each raid id can only appear once")
+        return self
+
+    def type_for(self, kind: str, raids: bool = True) -> TypeDef | None:
+        if raids and self.raid and kind == self.raid.type.kind:
+            return self.raid.type
         return next((t for t in self.types if t.kind == kind), None)
+
+    def raid_by_id(self, raid_id: str) -> RaidDef | None:
+        return next((r for r in self.raids if r.id == raid_id), None)
 
 
 _rules: ExpeditionRules | None = None
@@ -228,9 +341,22 @@ def load_expeditions(path: Path | None = None) -> ExpeditionRules | None:
         return None
     _rules = ExpeditionRules.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
     logger.info("Expeditions loaded: %s", ", ".join(t.kind for t in _rules.types))
+    if _rules.raids:
+        logger.info("Raids loaded: %s", ", ".join(r.id for r in _rules.raids))
     _check_categories(_rules)
     _check_pairs(_rules)
     return _rules
+
+
+def expedition_sources(rules: ExpeditionRules | None) -> set[str]:
+    # What a trinket's `sources` may name besides catalog content: expedition kinds,
+    # and raids (which aren't in the catalog)
+    if rules is None:
+        return set()
+    sources = {t.kind for t in rules.types} | {r.id for r in rules.raids}
+    if rules.raid:
+        sources.add(rules.raid.type.kind)
+    return sources
 
 
 def _check_pairs(rules: ExpeditionRules) -> None:
@@ -251,13 +377,14 @@ def _check_categories(rules: ExpeditionRules) -> None:
     if bond_rules is None:
         return
     known = {c.id for c in bond_rules.categories}
-    for t in rules.types:
-        unknown = set(t.categories) - known
+    named = [(f"Expedition type '{t.kind}'", t.categories) for t in rules.types]
+    named += [(f"Raid '{r.id}' favors", r.favors) for r in rules.raids]
+    for what, categories in named:
+        unknown = set(categories) - known
         if unknown:
             logger.warning(
-                "Expedition type '%s' names unknown Bond categories %s - "
-                "no specialty will match them",
-                t.kind, sorted(unknown),
+                "%s names unknown Bond categories %s - no specialty will match them",
+                what, sorted(unknown),
             )
 
 
@@ -276,6 +403,7 @@ class Offer:
     activity: str
     location: str | None
     type: TypeDef
+    raid: RaidDef | None = None
 
 
 def _destinations(db: Session, rules: ExpeditionRules, as_of: datetime) -> list[Content]:
@@ -324,6 +452,92 @@ def board(db: Session, start: datetime) -> list[Offer]:
     ]
 
 
+# Raids: one a Destiny week, in a slot of its own beside the daily board. Stored like any
+# expedition, with day_start = the week's reset - so the (day_start, slot) constraint
+# allows one a week.
+RAID_SLOT = 100
+# Any Tuesday reset: weeks are counted from it to pick the raid
+_FIRST_WEEK = datetime(2020, 1, 7, 17, 0)
+
+
+def weekly_raid(week: datetime) -> RaidDef | None:
+    # Every raid in turn, in a fixed shuffled order, so one never comes twice in a row
+    raids = list(_rules.raids) if _rules else []
+    if not raids:
+        return None
+    random.Random("raids").shuffle(raids)
+    return raids[((week - _FIRST_WEEK) // timedelta(days=7)) % len(raids)]
+
+
+def raid_offer(week: datetime) -> Offer | None:
+    raid = weekly_raid(week)
+    if raid is None:
+        return None
+    # The raid's favors are its categories, so everything that checks a type's
+    # specialties (odds, report, loot) works unchanged
+    raid_type = _rules.raid.type.model_copy(update={"categories": raid.favors})
+    return Offer(slot=RAID_SLOT, content_id=raid.id, activity=raid.name,
+                 location=raid.location, type=raid_type, raid=raid)
+
+
+def _open_raid(db: Session, start: datetime) -> Offer:
+    offer = raid_offer(week_start(start)) if _rules and _rules.raid else None
+    if offer is None:
+        raise ExpeditionError("There's no raid this week")
+    if current_level(db).level < _rules.raid.unlock_level:
+        raise ExpeditionError(f"Raids unlock at level {_rules.raid.unlock_level}")
+    return offer
+
+
+def play_raid(
+    rng: random.Random, raid: RaidDef, team: list[Companion], activity: str, success: bool,
+) -> dict:
+    # One success roll decides the raid (it's what the odds promise); a wipe then picks
+    # where, weighted by difficulty, and nothing after it happens
+    rules = _rules.raid
+    encounters = raid.encounters
+    wipe_at = None if success else rng.choices(
+        range(len(encounters)), weights=[e.difficulty for e in encounters])[0]
+    reached = encounters if wipe_at is None else encounters[: wipe_at + 1]
+    values = {"fireteam": _fireteam_name(team), "activity": activity}
+    played = []
+    for i, encounter in enumerate(reached):
+        wiped = i == wipe_at
+        line = None
+        # Only the encounter that decided it (the wipe, or the last one on a clear) gets a line
+        if i == len(reached) - 1:
+            own, shared = ((encounter.wiped, rules.wiped) if wiped
+                           else (encounter.cleared, rules.cleared))
+            pool = own or shared
+            if len(team) < 2:
+                solo = [line for line in pool if "other" not in _placeholders(line)]
+                pool = solo or [s for s in shared if "other" not in _placeholders(s)]
+            names = [display_name(c) for c in rng.sample(team, min(2, len(team)))]
+            line = rng.choice(pool).format(
+                **values, encounter=encounter.name, companion=names[0], other=names[-1])
+        played.append({
+            "name": encounter.name,
+            "boss": encounter.boss,
+            "result": "wiped" if wiped else "cleared",
+            # Just for the report: wipes before they gave up, or tries it took
+            "attempts": rng.randint(1, 3) if wiped else rng.choice((1, 1, 2)),
+            "line": line,
+        })
+    cleared = len(reached) - (wipe_at is not None)
+    return {"total": len(encounters), "cleared": cleared, "encounters": played}
+
+
+def payout(offer: Offer, success: bool, raid: dict | None = None) -> int:
+    reward = offer.type.rewards.bond
+    if success:
+        return reward
+    share = failure_share(offer.type)
+    if raid is not None:
+        # The further they got, the more a wipe pays
+        share += _rules.raid.bond_per_encounter * raid["cleared"]
+    return round(reward * min(1.0, share))
+
+
 def has_specialty(companion: Companion, expedition_type: TypeDef) -> bool:
     # "any" is the all-rounder (the Chicken): it counts on every expedition
     if companion.specialty == "any":
@@ -339,21 +553,44 @@ def success_parts(
     # so what the app shows can't drift from what's rolled. Going over the cap adds a
     # negative "cap" piece. A new bonus goes here or it's missing from both.
     s = _rules.success
-    # Average, not total, or a full dungeon team would be a sure thing. Best level ever,
-    # so prestiging never makes a companion worse at expeditions.
-    avg_bond = sum(b.best_level for b in team_bonds) / len(team_bonds)
+    curve = expedition_type.fireteam_bonus
+    # Average weight, so the order you pick in never matters
+    weight = sum(bond_weight(b) for b in team_bonds) / len(team_bonds)
+    specialists = sum(has_specialty(c, expedition_type) for c in team)
     parts = [
         ("base", expedition_type.base_success),
-        ("fireteam", s.per_extra_companion * (len(team) - 1)),
-        ("bond", s.per_bond_level * (avg_bond - 1)),
-        ("specialty", s.specialty * sum(has_specialty(c, expedition_type) for c in team)),
-        ("friends", sum(f.tier.success for f in friends or [] if f.tier)),
+        ("fireteam", curve[min(len(team), len(curve)) - 1] * weight),
+        ("specialty", s.specialty * min(specialists, s.max_specialists)),
+        ("friends", sum(f.tier.success for f in counted_friends(friends or []))),
         ("trinkets", boosts.success if boosts else 0),
     ]
+    cap = expedition_type.cap if expedition_type.cap is not None else s.cap
     total = sum(amount for _kind, amount in parts)
-    if total > s.cap:
-        parts.append(("cap", s.cap - total))
+    if total > cap:
+        parts.append(("cap", cap - total))
     return [(kind, round(amount, 4)) for kind, amount in parts if kind == "base" or amount]
+
+
+def bond_weight(bond: BondInfo) -> float:
+    # Best level ever, so prestiging never makes a companion worse at expeditions
+    low = _rules.success.bond_weight_min
+    top = max_bond_level()
+    if top <= 1:
+        return 1.0
+    return low + (1 - low) * (min(bond.best_level, top) - 1) / (top - 1)
+
+
+def counted_friends(friends: list[Friends]) -> list[Friends]:
+    # The pairs whose bonus counts: the strongest few, so six companions' 15 pairs can't stack
+    tiered = [f for f in friends if f.tier]
+    tiered.sort(key=lambda f: (-f.tier.success, -f.trips, f.pair))
+    return tiered[: _rules.success.max_friend_pairs]
+
+
+def failure_share(expedition_type: TypeDef) -> float:
+    if expedition_type.failure_bond is not None:
+        return expedition_type.failure_bond
+    return _rules.failure_bond
 
 
 def success_chance(
@@ -451,10 +688,12 @@ def write_report(
     rng: random.Random, expedition_type: TypeDef, activity: str,
     team: list[Companion], success: bool, friends: list[Friends] | None = None,
     carried: list[Carried] | None = None, trinket_rng: random.Random | None = None,
+    raid: dict | None = None,
 ) -> list[str]:
     report = _rules.report
     values = {"fireteam": _fireteam_name(team), "activity": activity}
-    lines = [rng.choice(report.start).format(**values)]
+    # A raid's sprites already say who went, and its encounters carry the ending
+    lines = [] if raid is not None else [rng.choice(report.start).format(**values)]
     specialists = [c for c in team if has_specialty(c, expedition_type)]
     if specialists and report.specialty:
         star = rng.choice(specialists)
@@ -473,7 +712,8 @@ def write_report(
     friend_line = _friend_line(rng, team, friends or [], values)
     if friend_line:
         lines.append(friend_line)
-    lines.append(rng.choice(report.success if success else report.failure).format(**values))
+    if raid is None:
+        lines.append(rng.choice(report.success if success else report.failure).format(**values))
     return lines
 
 
@@ -626,6 +866,8 @@ def away_until(db: Session, now: datetime | None = None) -> dict[str, datetime]:
 
 
 def _find_offer(db: Session, slot: int, start: datetime) -> Offer:
+    if slot == RAID_SLOT:
+        return _open_raid(db, start)
     offer = next((o for o in board(db, start) if o.slot == slot), None)
     if offer is None:
         raise ExpeditionError("That expedition isn't on today's board")
@@ -681,8 +923,10 @@ def preview_breakdown(
     team, team_bonds = _fireteam(db, offer, companion_ids, now)
     friends = team_friends(companion_ids, shared_trips(db, now))
     boosts = combine(carried_trinkets(db, offer.type, team, team_bonds))
+    # The fireteam piece says whose Bond scaled it ("+25% fireteam (avg Bond 6)")
+    avg_bond = round(sum(b.best_level for b in team_bonds) / len(team_bonds), 1)
     return [
-        {"kind": kind, "amount": amount}
+        {"kind": kind, "amount": amount, **({"avg_bond": avg_bond} if kind == "fireteam" else {})}
         for kind, amount in success_parts(offer.type, team, team_bonds, friends, boosts)
     ]
 
@@ -706,7 +950,11 @@ def preview_friends(
     db: Session, companion_ids: list[str], now: datetime | None = None
 ) -> list[dict]:
     trips = shared_trips(db, now or utcnow())
-    return [friendship_view(f.pair, f.trips) for f in team_friends(companion_ids, trips)]
+    friends = team_friends(companion_ids, trips)
+    counted = {f.pair for f in counted_friends(friends)}
+    return [
+        {**friendship_view(f.pair, f.trips), "counts": f.pair in counted} for f in friends
+    ]
 
 
 def send(
@@ -717,8 +965,11 @@ def send(
         raise ExpeditionError("Expeditions aren't set up")
     start = day_start(now)
     offer = _find_offer(db, slot, start)
-    if db.query(Expedition).filter_by(day_start=start, slot=slot).first():
-        raise ExpeditionError("That expedition has already been sent today")
+    # A raid's offer lasts the week, the board's a day
+    period = week_start(now) if offer.raid else start
+    if db.query(Expedition).filter_by(day_start=period, slot=slot).first():
+        raise ExpeditionError("This week's raid has already been sent" if offer.raid
+                              else "That expedition has already been sent today")
     team, team_bonds = _fireteam(db, offer, companion_ids, now)
 
     # Decided now and stored, so tuning later never rewrites an expedition that's out
@@ -726,11 +977,13 @@ def send(
     carried = carried_trinkets(db, offer.type, team, team_bonds)
     boosts = combine(carried)
     chance = success_chance(offer.type, team, team_bonds, friends, boosts)
-    seed = f"{start.isoformat()}#{slot}#{','.join(companion_ids)}"
+    seed = f"{period.isoformat()}#{slot}#{','.join(companion_ids)}"
     rng = random.Random(seed)
     success = rng.random() < chance
+    raid = (play_raid(random.Random(f"{seed}#raid"), offer.raid, team, offer.activity, success)
+            if offer.raid else None)
     report = write_report(rng, offer.type, offer.activity, team, success, friends,
-                          carried, random.Random(f"{seed}#trinkets"))
+                          carried, random.Random(f"{seed}#trinkets"), raid)
     # Own random stream, so adding loot didn't change anyone's outcomes
     loot_rng = random.Random(f"{seed}#loot")
     loot = roll_loot(db, loot_rng, offer, team, success, boosts)
@@ -740,7 +993,6 @@ def send(
             fireteam=_fireteam_name(team), activity=offer.activity,
             companion=display_name(finder),
         ))
-    reward = offer.type.rewards.bond
     duration = timedelta(hours=trip_hours(offer.type, boosts))
     sent_at = now
     if load_config().instant_expeditions:
@@ -748,7 +1000,7 @@ def send(
         # speed-up math stay real
         sent_at = now - duration - timedelta(seconds=1)
     expedition = Expedition(
-        day_start=start,
+        day_start=period,
         slot=slot,
         content_id=offer.content_id,
         kind=offer.type.kind,
@@ -757,9 +1009,10 @@ def send(
         base_returns_at=sent_at + duration,
         chance=chance,
         success=success,
-        bond_xp=reward if success else round(reward * _rules.failure_bond),
+        bond_xp=payout(offer, success, raid),
         report=report,
         loot=loot,
+        raid=raid,
     )
     db.add(expedition)
     db.flush()
@@ -769,21 +1022,31 @@ def send(
 def reopen_board(db: Session, now: datetime | None = None) -> int:
     # For testing: makes today's offers sendable again. Today's sent expeditions are
     # relabelled as an earlier day's rather than deleted, so their reports, Bond and
-    # friendships stay.
-    start = day_start(now or utcnow())
-    today = db.query(Expedition).filter_by(day_start=start).all()
-    if not today:
-        return 0
-    slots = {e.slot for e in today}
-    back = 1
-    while db.query(Expedition).filter(
-        Expedition.day_start == start - timedelta(days=back), Expedition.slot.in_(slots)
-    ).first():
-        back += 1
-    for expedition in today:
-        expedition.day_start = start - timedelta(days=back)
+    # friendships stay. This week's raid is reopened the same way.
+    now = now or utcnow()
+    start = day_start(now)
+    today = (db.query(Expedition)
+             .filter(Expedition.day_start == start, Expedition.slot != RAID_SLOT).all())
+    if today:
+        slots = {e.slot for e in today}
+        back = 1
+        while db.query(Expedition).filter(
+            Expedition.day_start == start - timedelta(days=back), Expedition.slot.in_(slots)
+        ).first():
+            back += 1
+        for expedition in today:
+            expedition.day_start = start - timedelta(days=back)
+    week = week_start(now)
+    raid = db.query(Expedition).filter_by(day_start=week, slot=RAID_SLOT).first()
+    if raid:
+        back = 1
+        while db.query(Expedition).filter_by(
+            day_start=week - timedelta(weeks=back), slot=RAID_SLOT
+        ).first():
+            back += 1
+        raid.day_start = week - timedelta(weeks=back)
     db.flush()
-    return len(today)
+    return len(today) + (raid is not None)
 
 
 def _since_top_drop(db: Session) -> int:
@@ -804,7 +1067,8 @@ def roll_loot(
     # One roll for the whole fireteam: whether they found something, which trinket,
     # and who found it (specialists are likelier)
     loot_def = offer.type.rewards.loot
-    if loot_def is None:
+    # Raids only drop on a full clear, to keep raid trinkets special
+    if loot_def is None or (offer.raid and not success):
         return None
     boosts = boosts or Boosts()
     rules = _rules.loot
@@ -853,6 +1117,7 @@ def _offer_view(offer: Offer, sent: bool) -> dict:
         "kind": t.kind,
         "type_name": t.name,
         "fireteam": t.fireteam,
+        "fireteam_bonus": t.fireteam_bonus,
         "hours": t.hours,
         "base_success": t.base_success,
         "bond_xp": t.rewards.bond,
@@ -880,13 +1145,12 @@ def _loot_view(expedition: Expedition) -> dict | None:
 def expedition_view(db: Session, expedition: Expedition, run_times: list[datetime],
                     now: datetime) -> dict:
     back, runs = returns_at(expedition, run_times)
-    content = db.get(Content, expedition.content_id)
     t = _rules.type_for(expedition.kind)
     returned = back <= now
     return {
         "id": expedition.id,
         "content_id": expedition.content_id,
-        "activity": content.name if content else expedition.content_id,
+        "activity": _activity_name(db, expedition),
         "kind": expedition.kind,
         "type_name": t.name if t else expedition.kind,
         "companion_ids": expedition.companion_ids,
@@ -901,6 +1165,91 @@ def expedition_view(db: Session, expedition: Expedition, run_times: list[datetim
         "bond_xp": expedition.bond_xp if returned else None,
         "report": expedition.report if returned else None,
         "loot": _loot_view(expedition) if returned else None,
+        "raid": expedition.raid if returned else None,
+    }
+
+
+def _activity_name(db: Session, expedition: Expedition) -> str:
+    # Raids aren't catalog content - their name is in the YAML
+    if _rules.raid and expedition.kind == _rules.raid.type.kind:
+        raid = _rules.raid_by_id(expedition.content_id)
+        return raid.name if raid else expedition.content_id
+    content = db.get(Content, expedition.content_id)
+    return content.name if content else expedition.content_id
+
+
+def best_chance(db: Session, offer: Offer, now: datetime) -> float | None:
+    # The best odds anyone on the bench could get, for the raid strip. A bench is at
+    # most a handful of companions, so every team is tried.
+    level, all_bonds, active = current_state(db)
+    away = away_until(db, now)
+    bench = [
+        c for c in get_companions()
+        if level >= c.unlock_level and c.id not in away
+        and not (active and active["companion_id"] == c.id)
+    ]
+    trips = shared_trips(db, now)
+    best = None
+    for size in range(1, min(len(bench), offer.type.fireteam) + 1):
+        for picked in combinations(bench, size):
+            team = list(picked)
+            team_bonds = [all_bonds[c.id] for c in team]
+            boosts = combine(carried_trinkets(db, offer.type, team, team_bonds))
+            friends = team_friends([c.id for c in team], trips)
+            chance = success_chance(offer.type, team, team_bonds, friends, boosts)
+            best = chance if best is None else max(best, chance)
+    return best
+
+
+def raid_view(db: Session, now: datetime, run_times: list[datetime]) -> dict | None:
+    rules = _rules.raid if _rules else None
+    if rules is None or not _rules.raids:
+        return None
+    week = week_start(now)
+    view = {"unlock_level": rules.unlock_level, "week_start": week,
+            "week_end": week + timedelta(weeks=1)}
+    if current_level(db).level < rules.unlock_level:
+        return {**view, "status": "locked", "offer": None, "expedition_id": None,
+                "result": None, "cleared": None}
+    offer = raid_offer(week)
+    sent = db.query(Expedition).filter_by(day_start=week, slot=RAID_SLOT).first()
+    result = cleared = None
+    if sent and returns_at(sent, run_times)[0] <= now:
+        result = "cleared" if sent.success else "wiped"
+        cleared = sent.raid["cleared"]
+
+    # Earlier tries at this raid (other weeks): the boss's name is a secret until a
+    # fireteam has reached it
+    history = [
+        e.raid for e in db.query(Expedition)
+        .filter(Expedition.content_id == offer.content_id, Expedition.raid.isnot(None),
+                Expedition.collected_at.isnot(None), Expedition.id != (sent.id if sent else -1))
+        .order_by(Expedition.sent_at)
+    ]
+    reached = {e["name"] for h in history for e in h["encounters"]}
+    last = history[-1] if history else None
+    return {
+        **view,
+        "status": "sent" if sent else "open",
+        "expedition_id": sent.id if sent else None,
+        "result": result,
+        "cleared": cleared,
+        "offer": {
+            **_offer_view(offer, sent is not None),
+            "encounters": [
+                {"name": e.name if not e.boss or e.name in reached else None, "boss": e.boss}
+                for e in offer.raid.encounters
+            ],
+            "last_time": None if last is None else {
+                "cleared": last["cleared"],
+                "total": last["total"],
+                "wiped_at": next((e["name"] for e in last["encounters"]
+                                  if e["result"] == "wiped"), None),
+                "wiped_attempts": next((e["attempts"] for e in last["encounters"]
+                                        if e["result"] == "wiped"), None),
+            },
+            "best_chance": None if sent else best_chance(db, offer, now),
+        },
     }
 
 
@@ -909,7 +1258,7 @@ def expeditions_view(db: Session, now: datetime | None = None) -> dict:
     start = day_start(now)
     if _rules is None:
         return {"day_start": start, "day_end": start + timedelta(days=1), "offers": [],
-                "expeditions": [], "friendships": []}
+                "expeditions": [], "friendships": [], "raid": None}
     sent_slots = {e.slot for e in db.query(Expedition).filter_by(day_start=start)}
     run_times = tracked_run_times(db)
     out = (
@@ -924,4 +1273,5 @@ def expeditions_view(db: Session, now: datetime | None = None) -> dict:
         # Out or back-and-waiting; collected ones drop off
         "expeditions": [expedition_view(db, e, run_times, now) for e in out],
         "friendships": friendships_view(shared_trips(db, now)),
+        "raid": raid_view(db, now, run_times),
     }

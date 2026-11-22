@@ -3,10 +3,12 @@
 //
 // The top is the destination's scene (components/expedition-scene.tsx), the same one
 // the board card shows. Picked companions stand at the start of the trail with the
-// odds hanging in the sky above them. Send is pinned to the bottom.
+// odds hanging in the sky above them. Send is pinned to the bottom. The weekly raid
+// swaps the scene for its own pieces (components/raid-send.tsx): the encounters as a
+// map, a row of six seats and the odds as a bar. The bench is the same.
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +17,8 @@ import { Companion } from '@/components/companion';
 import { DifficultyPips, KindIcon } from '@/components/expedition-cards';
 import { SceneSky, TrailDots } from '@/components/expedition-scene';
 import { FriendshipOddsRow, pairNames, percent } from '@/components/friendship';
+import { OddsBar } from '@/components/odds-bar';
+import { RaidHeader, RaidMap, RaidOdds, RaidSeats } from '@/components/raid-send';
 import { ThemedText } from '@/components/themed-text';
 import { TrinketOddsRow } from '@/components/trinket-ability';
 import { Card } from '@/components/ui/card';
@@ -30,11 +34,13 @@ import {
   type ChancePart,
   type CompanionData,
   type CompanionsResponse,
+  type ExpeditionOffer,
   type ExpeditionPreview,
   type ExpeditionsResponse,
   type Friendship,
+  type RaidOffer,
 } from '@/lib/api';
-import { isAway, isGeneralist, joinNames, kindColor } from '@/lib/expeditions';
+import { RAID_SLOT, isAway, isGeneralist, kindColor } from '@/lib/expeditions';
 import { timeUntil } from '@/lib/format';
 
 const STAGE_HEIGHT = 190;
@@ -44,7 +50,10 @@ const EMPTY_SPOT = 46;
 
 const formatHours = (h: number) => `${Math.round(h * 10) / 10}h`;
 
-async function fetchData(): Promise<{ board: ExpeditionsResponse; companions: CompanionsResponse }> {
+async function fetchData(): Promise<{
+  board: ExpeditionsResponse;
+  companions: CompanionsResponse;
+}> {
   const [board, companions] = await Promise.all([api.expeditions(), api.companions()]);
   return { board, companions };
 }
@@ -59,7 +68,15 @@ export default function SendExpeditionScreen() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const offer = data.data?.board.offers.find((o) => o.slot === slot);
+  const isRaid = slot === RAID_SLOT;
+  const raidOffer: RaidOffer | undefined = isRaid
+    ? (data.data?.board.raid?.offer ?? undefined)
+    : undefined;
+  const offer: ExpeditionOffer | undefined = isRaid
+    ? raidOffer && !raidOffer.sent
+      ? raidOffer
+      : undefined
+    : data.data?.board.offers.find((o) => o.slot === slot);
   const companions = data.data?.companions;
 
   // Ask the server for the odds whenever the fireteam changes - it owns the formula, so
@@ -71,7 +88,15 @@ export default function SendExpeditionScreen() {
     api
       .previewExpedition(slot, team)
       .then((result) => !stale && setOdds(result))
-      .catch((e) => !stale && setOdds({ chance: null, problem: String(e?.message ?? e), friends: [] }));
+      .catch(
+        (e) =>
+          !stale &&
+          setOdds({
+            chance: null,
+            problem: String(e?.message ?? e),
+            friends: [],
+          }),
+      );
     return () => {
       stale = true;
     };
@@ -119,7 +144,8 @@ export default function SendExpeditionScreen() {
   // An empty fireteam has no odds - ignore whatever the last preview said
   const chance = team.length ? odds?.chance : null;
   const problem = team.length && chance == null ? odds?.problem : null;
-  const friendsPicked = chance == null ? [] : (odds?.friends ?? []).filter((f) => f.tier);
+  const friendsPicked =
+    chance == null ? [] : (odds?.friends ?? []).filter((f) => f.tier && f.counts !== false);
   const trinketsPicked = chance == null ? [] : (odds?.trinkets ?? []);
   const spriteFor = (companionId: string, trinketId: string) => {
     const display = byId.get(companionId)?.display;
@@ -142,16 +168,102 @@ export default function SendExpeditionScreen() {
   };
 
   const color = offer ? kindColor(offer.kind) : Colors.arc;
+  const trinketColor =
+    trinketsPicked.find((t) => t.ability.effect === 'success')?.color ?? Colors.accent;
+  // The odds bar shows from the start: just the base until someone's picked (or while
+  // they can't go), so the empty track shows how much a fireteam could add
+  const oddsParts: ChancePart[] =
+    chance != null && odds?.breakdown?.length
+      ? odds.breakdown
+      : [{ kind: 'base', amount: offer?.base_success ?? 0 }];
+  const raid = isRaid && offer && raidOffer ? raidOffer : null;
+  const raidLeft = data.data?.board.raid ? timeUntil(data.data.board.raid.week_end) : '';
+  const avgBond =
+    chance == null ? null : (odds?.breakdown?.find((p) => p.kind === 'fireteam')?.avg_bond ?? null);
+
+  // Under the odds on either layout: why they can't go, and what friends and trinkets add
+  const extras = (
+    <>
+      {problem && (
+        <ThemedText type="small" themeColor="danger">
+          {problem}
+        </ThemedText>
+      )}
+
+      {friendsPicked.length > 0 && (
+        <View style={styles.extras}>
+          {friendsPicked.map((f) => (
+            <FriendshipOddsRow
+              key={f.companion_ids.join('+')}
+              names={pairNames(f, team, names)}
+              friendship={f}
+            />
+          ))}
+        </View>
+      )}
+
+      {trinketsPicked.length > 0 && (
+        <View style={styles.extras}>
+          {trinketsPicked.map((t) => (
+            <TrinketOddsRow
+              key={t.trinket_id}
+              carried={t}
+              sprite={spriteFor(t.companion_id, t.trinket_id)}
+              companionName={names.get(t.companion_id) ?? t.companion_id}
+            />
+          ))}
+        </View>
+      )}
+    </>
+  );
+
+  // A spot on the trail: the companion standing there (tap to remove), or an empty one
+  const spot = (i: number) => {
+    const member = picked[i];
+    return (
+      <Pressable
+        key={member?.id ?? `empty-${i}`}
+        onPress={() => member && toggle(member)}
+        disabled={!member}
+        accessibilityRole="button"
+        accessibilityLabel={member ? `Remove ${member.name}` : 'Empty spot'}
+        style={({ pressed }) => [styles.spot, pressed && styles.pressed]}>
+        {member ? (
+          <Animated.View entering={FadeIn.duration(200)}>
+            <Companion
+              companion={member}
+              variant={member.variants.find((v) => v.id === member.look)}
+              scale={1}
+            />
+          </Animated.View>
+        ) : (
+          <View
+            style={[
+              styles.emptySpot,
+              { borderColor: `${color}99`, backgroundColor: `${color}0D` },
+            ]}>
+            <ThemedText type="pixel" themeColor="textMuted">
+              +
+            </ThemedText>
+          </View>
+        )}
+      </Pressable>
+    );
+  };
 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <ThemedText type="subtitle" style={styles.headerTitle}>
-            Send a fireteam
-          </ThemedText>
-          <PillButton label="Cancel" onPress={() => router.back()} variant="ghost" small />
-        </View>
+        {raid ? (
+          <RaidHeader offer={raid} timeLeft={raidLeft} onClose={() => router.back()} />
+        ) : (
+          <View style={styles.header}>
+            <ThemedText type="subtitle" style={styles.headerTitle}>
+              Send a fireteam
+            </ThemedText>
+            <PillButton label="Cancel" onPress={() => router.back()} variant="ghost" small />
+          </View>
+        )}
 
         {data.loading && <ActivityIndicator color={Colors.textSecondary} />}
         {data.error && (
@@ -161,138 +273,103 @@ export default function SendExpeditionScreen() {
         )}
         {data.data && !offer && (
           <ThemedText type="small" themeColor="textSecondary">
-            That expedition isn&apos;t on the board any more - a new board arrives at the daily reset.
+            {isRaid
+              ? "This week's raid isn't open - the next one arrives at the weekly reset."
+              : "That expedition isn't on the board any more - a new board arrives at the daily reset."}
           </ThemedText>
         )}
 
         {offer && companions && (
           <>
-            <Card style={styles.offerCard}>
-              <SceneSky color={color} height={STAGE_HEIGHT}>
-                <View style={styles.stageOdds}>
-                  <ThemedText
-                    type="pixelLarge"
-                    themeColor={
-                      chance != null ? (chance >= 0.75 ? 'accent' : 'text') : 'textMuted'
-                    }>
-                    {chance != null
-                      ? percent(chance)
-                      : team.length
-                        ? '--'
-                        : percent(offer.base_success)}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {chance != null ? 'chance they clear it' : team.length ? "can't go yet" : 'base odds'}
-                  </ThemedText>
-                </View>
-                <View style={styles.stagePips}>
-                  <DifficultyPips baseSuccess={offer.base_success} color={color} />
-                </View>
-
-                <View style={styles.stageFloor}>
-                  {Array.from({ length: offer.fireteam }, (_, i) => {
-                    const member = picked[i];
-                    return (
-                      <Pressable
-                        key={member?.id ?? `empty-${i}`}
-                        onPress={() => member && toggle(member)}
-                        disabled={!member}
-                        accessibilityRole="button"
-                        accessibilityLabel={member ? `Remove ${member.name}` : 'Empty spot'}
-                        style={({ pressed }) => [styles.spot, pressed && styles.pressed]}>
-                        {member ? (
-                          <Animated.View entering={FadeIn.duration(200)}>
-                            <Companion
-                              companion={member}
-                              variant={member.variants.find((v) => v.id === member.look)}
-                              scale={1}
-                            />
-                          </Animated.View>
-                        ) : (
-                          <View style={[styles.emptySpot, { borderColor: `${color}99`, backgroundColor: `${color}0D` }]}>
-                            <ThemedText type="pixel" themeColor="textMuted">
-                              +
-                            </ThemedText>
-                          </View>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                  <TrailDots color={color} />
-                  <KindIcon kind={offer.kind} scale={4} />
-                </View>
-              </SceneSky>
-
-              <View style={styles.offerBody}>
-                <View style={styles.offerInfo}>
-                  <View style={styles.titleBlock}>
-                    <ThemedText type="heading" numberOfLines={1}>
-                      {offer.activity}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
-                      {[offer.type_name, offer.location].filter(Boolean).join(' · ')}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.terms}>
-                    <View style={styles.reward}>
-                      <PixelHeart fill={1} scale={2} />
-                      <ThemedText type="pixel" themeColor="bond">
-                        +{offer.bond_xp}
+            {raid ? (
+              <>
+                <RaidMap offer={raid} />
+                <RaidSeats
+                  size={offer.fireteam}
+                  picked={picked}
+                  avgBond={avgBond}
+                  onRemove={toggle}
+                />
+                <RaidOdds
+                  chance={chance ?? null}
+                  baseSuccess={offer.base_success}
+                  picking={team.length > 0}
+                  parts={oddsParts}
+                  trinketColor={trinketColor}>
+                  {extras}
+                </RaidOdds>
+              </>
+            ) : (
+              <Card style={styles.offerCard}>
+                <SceneSky color={color} height={STAGE_HEIGHT}>
+                  <View style={styles.stageTop}>
+                    <View style={styles.stageOdds}>
+                      <ThemedText
+                        type="pixelLarge"
+                        themeColor={
+                          chance != null ? (chance >= 0.75 ? 'accent' : 'text') : 'textMuted'
+                        }>
+                        {chance != null
+                          ? percent(chance)
+                          : team.length
+                            ? '--'
+                            : percent(offer.base_success)}
                       </ThemedText>
-                      {offer.fireteam > 1 && (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          each
-                        </ThemedText>
-                      )}
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.grow}>
+                        {chance != null
+                          ? 'chance they clear it'
+                          : team.length
+                            ? "can't go yet"
+                            : 'base odds'}
+                      </ThemedText>
+                      <DifficultyPips baseSuccess={offer.base_success} color={color} />
                     </View>
-                    <ThemedText type="small" themeColor="textMuted">
-                      less if they wipe
-                    </ThemedText>
+                    <OddsBar
+                      parts={oddsParts}
+                      chance={chance ?? offer.base_success}
+                      trinketColor={trinketColor}
+                    />
                   </View>
+
+                  <View style={styles.stageFloor}>
+                    {Array.from({ length: offer.fireteam }, (_, i) => spot(i))}
+                    <TrailDots color={color} />
+                    <KindIcon kind={offer.kind} scale={4} />
+                  </View>
+                </SceneSky>
+
+                <View style={styles.offerBody}>
+                  <View style={styles.offerInfo}>
+                    <View style={styles.titleBlock}>
+                      <ThemedText type="heading" numberOfLines={1}>
+                        {offer.activity}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
+                        {[offer.type_name, offer.location].filter(Boolean).join(' · ')}
+                      </ThemedText>
+                    </View>
+                    <View style={styles.terms}>
+                      <View style={styles.reward}>
+                        <PixelHeart fill={1} scale={2} />
+                        <ThemedText type="pixel" themeColor="bond">
+                          +{offer.bond_xp}
+                        </ThemedText>
+                        {offer.fireteam > 1 && (
+                          <ThemedText type="small" themeColor="textSecondary">
+                            each
+                          </ThemedText>
+                        )}
+                      </View>
+                      <ThemedText type="small" themeColor="textMuted">
+                        less if they wipe
+                      </ThemedText>
+                    </View>
+                  </View>
+
+                  {extras}
                 </View>
-
-                {chance != null && (odds?.breakdown?.length ?? 0) > 1 && (
-                  <OddsBreakdown
-                    parts={odds!.breakdown!}
-                    chance={chance}
-                    trinketColor={
-                      trinketsPicked.find((t) => t.ability.effect === 'success')?.color ?? Colors.accent
-                    }
-                  />
-                )}
-
-                {problem && (
-                  <ThemedText type="small" themeColor="danger">
-                    {problem}
-                  </ThemedText>
-                )}
-
-                {friendsPicked.length > 0 && (
-                  <View style={styles.extras}>
-                    {friendsPicked.map((f) => (
-                      <FriendshipOddsRow
-                        key={f.companion_ids.join('+')}
-                        names={pairNames(f, team, names)}
-                        friendship={f}
-                      />
-                    ))}
-                  </View>
-                )}
-
-                {trinketsPicked.length > 0 && (
-                  <View style={styles.extras}>
-                    {trinketsPicked.map((t) => (
-                      <TrinketOddsRow
-                        key={t.trinket_id}
-                        carried={t}
-                        sprite={spriteFor(t.companion_id, t.trinket_id)}
-                        companionName={names.get(t.companion_id) ?? t.companion_id}
-                      />
-                    ))}
-                  </View>
-                )}
-              </View>
-            </Card>
+              </Card>
+            )}
 
             <SectionHeader
               plain
@@ -342,13 +419,18 @@ export default function SendExpeditionScreen() {
             </ThemedText>
           )}
           <PillButton
-            label={picked.length ? `Send ${joinNames(picked.map((c) => c.name))}` : 'Pick who goes'}
+            label={picked.length ? 'Send fireteam' : 'Pick who goes'}
             onPress={send}
             busy={sending}
             disabled={!team.length || chance == null}
           />
           <ThemedText type="small" themeColor="textMuted" style={styles.center}>
-            Away{' '}
+            {raid && (
+              <ThemedText type="smallBold" themeColor="bond">
+                +{offer.bond_xp} Bond
+              </ThemedText>
+            )}
+            {raid ? ' each on a clear · away ' : 'Away '}
             {/* A trinket shortened the trip: the old length, crossed out */}
             {shortened && (
               <ThemedText type="small" themeColor="textMuted" style={styles.struck}>
@@ -356,91 +438,13 @@ export default function SendExpeditionScreen() {
               </ThemedText>
             )}
             {shortened ? ' ' : ''}
-            {formatHours(hours ?? offer.hours)}, sooner if you play
+            {formatHours(hours ?? offer.hours)}
+            {raid ? '' : ', sooner if you play'}
           </ThemedText>
         </View>
       )}
     </View>
   );
-}
-
-const PART_LABELS: Record<ChancePart['kind'], string> = {
-  base: 'base',
-  fireteam: 'fireteam',
-  bond: 'Bond',
-  specialty: 'specialty',
-  friends: 'friends',
-  trinkets: 'trinkets',
-  cap: 'cap',
-};
-
-// "50% base · +15% fireteam · +4% Bond": the odds piece by piece, each bonus in the
-// color of what gave it. The server sends the pieces (they add up to the chance it
-// rolls against), so nothing here redoes the formula.
-function OddsBreakdown({
-  parts,
-  chance,
-  trinketColor,
-}: {
-  parts: ChancePart[];
-  chance: number;
-  trinketColor: string;
-}) {
-  const colors: Record<ChancePart['kind'], string> = {
-    base: Colors.textSecondary,
-    fireteam: Colors.arc,
-    bond: Colors.bond,
-    specialty: Colors.arc,
-    friends: Colors.arc,
-    trinkets: trinketColor,
-    cap: Colors.textMuted,
-  };
-  const whole = wholePercents(
-    parts.map((p) => p.amount),
-    chance,
-  );
-  // A piece that rounds to nothing isn't worth a mention (the base always is)
-  const shown = parts
-    .map((part, i) => ({ part, value: whole[i] }))
-    .filter(({ part, value }) => part.kind === 'base' || value !== 0);
-
-  return (
-    <ThemedText
-      type="small"
-      themeColor="textMuted"
-      accessibilityLabel={`Odds: ${shown
-        .map(({ part, value }) => `${value} percent ${PART_LABELS[part.kind]}`)
-        .join(', ')}`}>
-      {shown.map(({ part, value }, i) => (
-        <Fragment key={part.kind}>
-          {i > 0 && ' · '}
-          <ThemedText type="pixel" style={{ color: colors[part.kind] }}>
-            {part.kind === 'base' ? '' : value > 0 ? '+' : '−'}
-            {Math.abs(value)}%
-          </ThemedText>{' '}
-          {PART_LABELS[part.kind]}
-        </Fragment>
-      ))}
-    </ThemedText>
-  );
-}
-
-// Whole percents that still add up to the shown total, so "50 + 15 + 3" never sits
-// under a "67%" (largest remainder: round everything down, then hand the missing
-// points to the pieces that lost the most)
-function wholePercents(amounts: number[], total: number): number[] {
-  const exact = amounts.map((a) => a * 100);
-  const result = exact.map(Math.floor);
-  let left = Math.round(total * 100) - result.reduce((sum, n) => sum + n, 0);
-  const byRemainder = exact
-    .map((x, i) => ({ i, remainder: x - result[i] }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (const { i } of byRemainder) {
-    if (left <= 0) break;
-    result[i] += 1;
-    left -= 1;
-  }
-  return result;
 }
 
 function BenchCell({
@@ -496,7 +500,13 @@ function BenchCell({
           ) : specialty ? (
             <View style={styles.inline}>
               <PixelPerk color={Colors.arc} />
-              <ThemedText type="label" themeColor="arc">
+              <ThemedText
+                type="label"
+                themeColor="arc"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={styles.shrink}>
                 {specialty}
               </ThemedText>
             </View>
@@ -549,13 +559,26 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
     paddingBottom: Spacing.four,
   },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   headerTitle: { flex: 1 },
   center: { textAlign: 'center' },
 
   offerCard: { padding: 0, gap: 0, overflow: 'hidden' },
-  stageOdds: { position: 'absolute', top: Spacing.three - 2, left: Spacing.three, gap: 2 },
-  stagePips: { position: 'absolute', top: Spacing.three + 2, right: Spacing.three },
+  // The odds across the top of the sky: the chance, the difficulty on the right, and the
+  // bar of what makes up the chance under them
+  stageTop: {
+    position: 'absolute',
+    top: Spacing.three - 2,
+    left: Spacing.three,
+    right: Spacing.three,
+    gap: Spacing.two,
+  },
+  stageOdds: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
+  grow: { flex: 1 },
   stageFloor: {
     position: 'absolute',
     left: Spacing.three,
@@ -565,7 +588,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: Spacing.one,
   },
-  spot: { width: SPOT, height: SPOT, alignItems: 'center', justifyContent: 'flex-end' },
+  spot: {
+    width: SPOT,
+    height: SPOT,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
   emptySpot: {
     width: EMPTY_SPOT,
     height: EMPTY_SPOT,
@@ -576,8 +604,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  offerBody: { padding: Spacing.three, paddingTop: Spacing.two + 2, gap: Spacing.three - 4 },
-  offerInfo: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three - 4 },
+  offerBody: {
+    padding: Spacing.three,
+    paddingTop: Spacing.two + 2,
+    gap: Spacing.three - 4,
+  },
+  offerInfo: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.three - 4,
+  },
   titleBlock: { flex: 1, gap: 2 },
   terms: { alignItems: 'flex-end', gap: 2 },
   reward: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },
@@ -586,7 +622,12 @@ const styles = StyleSheet.create({
   // Three across, so two companions don't leave half the row empty
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two + 2 },
   cell: { width: '31%' },
-  cellCard: { alignItems: 'center', gap: Spacing.one, paddingVertical: Spacing.two, paddingHorizontal: Spacing.one + 2 },
+  cellCard: {
+    alignItems: 'center',
+    gap: Spacing.one,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.one + 2,
+  },
   // One line's height either way, so every cell is the same size
   cellNote: { minHeight: 22, alignItems: 'center', justifyContent: 'center' },
   withYou: {
@@ -597,7 +638,13 @@ const styles = StyleSheet.create({
   },
   dimmed: { opacity: 0.45 },
   friendChip: { alignItems: 'center', gap: 4 },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },
+  inline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + 2,
+    maxWidth: '100%',
+  },
+  shrink: { flexShrink: 1 },
   pressed: { opacity: 0.7 },
 
   bottom: {

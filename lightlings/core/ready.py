@@ -82,7 +82,7 @@ def ensure_ready(user_id: str, *, rematch: bool = False) -> None:
 def check_content(catalog: Catalog | None = None) -> None:
     # Cross-checks between separately loaded content (trinket sources and seal
     # objectives against the catalog). Runs once per process, warnings only.
-    from .expeditions import get_expedition_rules
+    from .expeditions import expedition_sources, get_expedition_rules
     from .trinkets import check_sources
     from .triumphs import check_catalog
 
@@ -95,7 +95,7 @@ def check_content(catalog: Catalog | None = None) -> None:
             write_catalog(db, catalog or get_catalog())
             db.flush()
             rules = get_expedition_rules()
-            check_sources(db, {t.kind for t in rules.types} if rules else set())
+            check_sources(db, expedition_sources(rules))
             check_catalog(db)
     finally:
         engine.dispose()

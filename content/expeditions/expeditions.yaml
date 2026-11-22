@@ -21,13 +21,19 @@
 board_size: 3
 run_speedup_minutes: 20
 max_speedup: 0.5
-failure_bond: 0.4
+failure_bond: 0.25
 
+# The chance = a type's base_success
+#   + its fireteam_bonus for the team's size x the team's average Bond weight
+#   + `specialty` per specialist (at most `max_specialists` count)
+#   + friendship tier bonuses (only the best `max_friend_pairs` pairs count)
+#   + trinket abilities, capped at `cap` (a type can set its own `cap`)
+# Bond weight: `bond_weight_min` at Bond 1, rising to 1 at max Bond (best level ever).
 success:
-  per_extra_companion: 0.15
-  # Per level of the fireteam's *average* Bond above 1
-  per_bond_level: 0.02
   specialty: 0.10
+  max_specialists: 2
+  max_friend_pairs: 2
+  bond_weight_min: 0.5
   cap: 0.95
 
 # Trinkets. Each type's `rewards.loot` sets its drop chance (on success) and
@@ -35,7 +41,7 @@ success:
 # it (1.0 = the plain weights in trinkets.yaml). Rolled at send, like success.
 loot:
   # Multiplies the drop chance when they wipe
-  failure_chance: 0.5
+  failure_chance: 0.3
   # Each companion whose specialty matches raises rarity_boost by this share
   specialist_boost: 0.15
   # Bad-luck protection: the top rarity grows this much likelier for every
@@ -44,44 +50,138 @@ loot:
 
 # One entry per catalog kind that can be a destination. `categories` are Bond
 # categories (bond/bond.yaml) - used to match companion specialties.
+# `fireteam_bonus` has one value per team size (first = one companion), and can't go down.
+# A type can also set its own `cap` and `failure_bond`.
 types:
   - kind: lost_sector
-    name: Lost sector
+    name: Lost Sector
     fireteam: 1
-    hours: 4
+    hours: 2
     base_success: 0.80
+    fireteam_bonus: [0]
     categories: [lost-sector, lost-sector-master]
-    rewards: { bond: 80, loot: { chance: 0.35, rarity_boost: 1.0 } }
+    rewards: { bond: 40, loot: { chance: 0.35, rarity_boost: 1.0 } }
 
   - kind: mission
-    name: Mission
+    name: Campaign Mission
     fireteam: 2
-    hours: 6
+    hours: 4
     base_success: 0.75
-    categories: [mission, mission-legendary]
-    rewards: { bond: 120, loot: { chance: 0.45, rarity_boost: 1.1 } }
+    fireteam_bonus: [0, 0.15]
+    categories: [mission, mission-legendary, solo-op]
+    rewards: { bond: 80, loot: { chance: 0.45, rarity_boost: 1.1 } }
 
   - kind: exotic_mission
-    name: Exotic mission
+    name: Exotic Mission
     fireteam: 2
-    hours: 8
+    hours: 6
     base_success: 0.65
+    fireteam_bonus: [0, 0.15]
     categories: [exotic-mission]
-    rewards: { bond: 160, loot: { chance: 0.55, rarity_boost: 1.25 } }
+    rewards: { bond: 120, loot: { chance: 0.55, rarity_boost: 1.25 } }
 
   - kind: dungeon
     name: Dungeon
     fireteam: 3
     hours: 12
     base_success: 0.50
+    fireteam_bonus: [0, 0.15, 0.30]
     categories: [dungeon]
     rewards: { bond: 240, loot: { chance: 0.7, rarity_boost: 1.4 } }
+
+# Raids: our own end-game expeditions (not D2's raids - nothing in the catalog behind
+# them). One a Destiny week, picked from `raids` in turn, in its own slot beside the
+# daily board. Unlocks at player level `unlock_level`.
+# - One success roll at send, like any expedition. On a wipe, the encounter they wiped
+#   at is picked by `difficulty`; encounters after it never happen.
+# - A wipe pays the type's failure_bond, plus `bond_per_encounter` for every encounter
+#   cleared before it. Loot only drops on a full clear.
+# - `favors` (Bond categories) are the specialties that count for that raid.
+# - A boss's name stays "???" in the app until a fireteam has reached it.
+# - The report shows one line: the encounter that decided it (the wipe, or the last one
+#   on a clear). So only the last encounter can have `cleared` lines; any can have `wiped`.
+# Encounter lines: {encounter}, {companion} (a random one on the fireteam), {fireteam},
+# {activity}. An encounter's own `cleared` / `wiped` lines replace the shared ones.
+#
+# PRICING: `bond` = hours x 20, like every expedition.
+raid:
+  unlock_level: 15
+  bond_per_encounter: 0.10
+  type:
+    kind: raid
+    name: Raid
+    fireteam: 6
+    hours: 24
+    base_success: 0.05
+    fireteam_bonus: [0, 0.03, 0.08, 0.18, 0.35, 0.60]
+    cap: 0.85
+    failure_bond: 0.15
+    rewards: { bond: 480, loot: { chance: 0.9, rarity_boost: 1.8 } }
+  cleared:
+    - "{encounter}: clean. {companion} called it a warm-up."
+    - "{encounter} took a minute, but {companion} figured it out."
+    - "{companion} carried {encounter}. Nobody is allowed to forget it."
+  wiped:
+    - "{encounter} sent them back to the start. {companion} wants a rematch."
+    - "They wiped on {encounter}. {companion} blamed the lag."
+    - "{encounter} was too much this time. {companion} took notes."
+
+raids:
+  - id: final-bargain
+    name: Final Bargain
+    location: Dreaming City
+    encounters:
+      - name: Warden of Echoes
+        difficulty: 1
+        wiped:
+          - "{companion} said something. The Warden said it back, louder."
+      - name: The Oathkeeper
+        difficulty: 1
+        wiped:
+          - "Oath broken. {companion} still struggles to stand on a plate."
+      - name: The Unspoken Hall
+        difficulty: 2
+        wiped:
+          - "Nobody said anything. That was the problem."
+          - "{companion} thinks they're whispering (they're not)"
+      - name: Veshara of a Thousand Oaths
+        boss: true
+        difficulty: 3
+        cleared:
+          - "Now known as Veshara of Nine Hundred and Ninety-Nine Oaths."
+          - "{companion} got the raid exotic on his first run. {other} wasn't happy."
+        wiped:
+          - "One more oath for the pile. Better luck next time."
+
+  - id: brass-archive
+    name: The Brass Archive
+    location: Vanus
+    encounters:
+      - name: The Doorman
+        difficulty: 1
+        wiped:
+          - "Not on the list. Next time, try LFG."
+          - "{companion} knocked. The Doorman did not like it."
+      - name: The Long Corridor
+        difficulty: 1
+        wiped:
+          - "Wrong way. Again."
+          - "Waited for {companion}- he didn't make it."
+      - name: Ithren, Keeper of Hours
+        boss: true
+        difficulty: 2.5
+        cleared:
+          - "The hour stops. {activity} is yours to keep."
+          - "Well done! {companion}, you can stop looking at the clock now."
+        wiped:
+          - "Ithren winds on. {companion} was too slow."
 
 # Friendship: a pair's friendship is how many expeditions they've shared, counted
 # when each report is collected (wipes count too). Nothing is stored - it's read
 # off expedition history. Each tier adds `success` to the chance for every pair on
 # the fireteam at it (the overall cap still applies), and gives the report a line
 # about them. Lines can use {a} and {b} (the pair), {fireteam} and {activity}.
+# Friend lines show whatever the outcome, so they mustn't claim a clear or loot.
 friendship:
   tiers:
     - at: 3
@@ -117,7 +217,7 @@ friendship:
       lines:
         - "{a} declared every chest cursed. {b} opened them all. None were cursed."
         - "{a} sensed an eerie glow in the dark. It was {b}. Again."
-        - "{a} prophesied there'd be no loot. {b} proved it wrong, gleefully."
+        - "{a} prophesied doom behind every door. {b} opened them all anyway, gleefully."
     - companions: [chicken, engram]
       lines:
         - "{a} kept trying to sit on {b}. {b} kept floating away."
@@ -129,9 +229,9 @@ friendship:
         - "{a} wagged so hard at {b}'s jokes that his fans overheated."
     - companions: [moth, engram]
       lines:
-        - "{b} found a glowing chest. {a} just wanted to sit next to it."
+        - "{b} found a glowing mushroom. {a} just wanted to sit next to it."
         - "{a} followed {b}'s glow the whole way. {b} pretended not to notice."
-        - "{b} grabbed the loot. {a} quietly admired how shiny it was."
+        - "{b} polished itself before setting off. {a} quietly admired how shiny it was."
     - companions: [wolf, crow]
       lines:
         - "{a} and {b} both insisted they work alone. They worked together the whole time."

@@ -138,6 +138,10 @@ def bond_cost(level: int) -> int:
     return curve.base_cost + curve.cost_step * (level - 1)
 
 
+def max_bond_level() -> int:
+    return _curve().max_level
+
+
 def max_bond_cost() -> int:
     # Bond XP from level 1 to max - what one prestige uses up
     return sum(bond_cost(level) for level in range(1, _curve().max_level))

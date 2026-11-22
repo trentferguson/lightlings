@@ -12,9 +12,7 @@ import type { CompanionData, Friendship } from '@/lib/api';
 export const percent = (x: number) => `${Math.round(x * 100)}%`;
 
 export function pairNames(friendship: Friendship, order: string[], names: Map<string, string>) {
-  const ids = [...friendship.companion_ids].sort(
-    (a, b) => indexOr(order, a) - indexOr(order, b),
-  );
+  const ids = [...friendship.companion_ids].sort((a, b) => indexOr(order, a) - indexOr(order, b));
   return ids.map((id) => names.get(id) ?? id);
 }
 
@@ -46,14 +44,20 @@ export function FriendTierPips({ friendship }: { friendship: Friendship }) {
 
 // "∞ Crow & Engram · Squadmates      +2%" - a friendly pair on the fireteam
 // you're picking, and what they add to the odds
-export function FriendshipOddsRow({ names, friendship }: { names: string[]; friendship: Friendship }) {
+export function FriendshipOddsRow({
+  names,
+  friendship,
+}: {
+  names: string[];
+  friendship: Friendship;
+}) {
   return (
     <View style={styles.oddsRow}>
       <PixelIcon name="link" color={Colors.arc} scale={2} />
-      <ThemedText type="small" themeColor="arc" style={styles.grow} numberOfLines={1}>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.grow} numberOfLines={1}>
         {names.join(' & ')} · {friendship.tier}
       </ThemedText>
-      <ThemedText type="pixel" themeColor="arc">
+      <ThemedText type="pixel" themeColor="bond">
         +{percent(friendship.bonus)}
       </ThemedText>
     </View>

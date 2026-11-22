@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import { ExpeditionCard, OfferCard, ReportCard } from '@/components/expedition-cards';
+import { RaidStrip } from '@/components/raid';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
@@ -22,7 +23,7 @@ import {
   type Friendship,
 } from '@/lib/api';
 import { requestCelebrationCheck } from '@/lib/celebration-events';
-import { benchOf } from '@/lib/expeditions';
+import { RAID_SLOT, benchOf } from '@/lib/expeditions';
 import { timeUntil } from '@/lib/format';
 
 type Data = { board: ExpeditionsResponse; companions: CompanionsResponse };
@@ -127,6 +128,17 @@ export default function ExpeditionsScreen() {
               : ''}
           </ThemedText>
         </Card>
+      )}
+
+      {/* Weekly, so it only needs to be seen, not big - its detail is on the send sheet */}
+      {board?.raid && (
+        <RaidStrip
+          raid={board.raid}
+          now={now}
+          onPress={() =>
+            router.push({ pathname: '/expedition', params: { slot: String(RAID_SLOT) } })
+          }
+        />
       )}
 
       {out.length > 0 && (
