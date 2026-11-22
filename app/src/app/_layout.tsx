@@ -2,6 +2,7 @@ import { Geist_600SemiBold, Geist_700Bold } from '@expo-google-fonts/geist';
 import {
   HankenGrotesk_400Regular,
   HankenGrotesk_500Medium,
+  HankenGrotesk_500Medium_Italic,
   HankenGrotesk_700Bold,
 } from '@expo-google-fonts/hanken-grotesk';
 import { Jersey10_400Regular } from '@expo-google-fonts/jersey-10';
@@ -39,6 +40,7 @@ export default function RootLayout() {
     Geist_700Bold,
     HankenGrotesk_400Regular,
     HankenGrotesk_500Medium,
+    HankenGrotesk_500Medium_Italic,
     HankenGrotesk_700Bold,
     Jersey10_400Regular,
   });

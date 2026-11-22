@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { TrinketSprite } from '@/components/trinket-sprite';
+import { PixelDiamond } from '@/components/ui/pixel-diamond';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type { CarriedTrinket, CollectionTrinket, Trinket, TrinketAbility } from '@/lib/api';
 
@@ -43,43 +44,47 @@ export function TrinketOddsRow({
   );
 }
 
-// On the trinket card: what its ability does, and when. An unfound trinket only lets on
-// that it has one.
+// On the trinket card: what its ability does, as one row - a tile in the rarity's color,
+// the name and description, the value on the right. Always the same row, also for
+// trinkets without one (and unfound ones only let on that they have one), so the card
+// keeps its height as you tap along the shelf.
 export function AbilityPanel({ trinket }: { trinket: CollectionTrinket }) {
   const ability = trinket.ability;
-  if (!ability) return null;
-  if (!trinket.found) {
-    return (
-      <View style={[styles.panel, styles.panelLocked]}>
-        <ThemedText type="label" themeColor="textMuted">
-          Expedition ability
+  const known = ability && trinket.found;
+  const [name, description] = !ability
+    ? ['No ability', 'Rare and up trinkets have one']
+    : !trinket.found
+      ? ['Hidden ability', 'Find it to learn what it does']
+      : [ability.name, ability.description];
+  return (
+    <View
+      style={styles.panel}
+      accessible
+      accessibilityLabel={
+        known
+          ? `Expedition ability: ${name}, ${description}, ${ability.value_label}`
+          : `${name}. ${description}`
+      }>
+      <View
+        style={[
+          styles.abilityTile,
+          { backgroundColor: known ? `${trinket.color}1F` : `${Colors.text}0D` },
+        ]}>
+        <PixelDiamond size={9} color={known ? trinket.color : Colors.backgroundSelected} />
+      </View>
+      <View style={styles.grow}>
+        <ThemedText type="smallBold" themeColor={known ? 'text' : 'textMuted'} numberOfLines={1}>
+          {name}
         </ThemedText>
-        <ThemedText type="small" themeColor="textMuted">
-          Find it to learn what it does.
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {description}
         </ThemedText>
       </View>
-    );
-  }
-  const color = trinket.color;
-  return (
-    <View style={[styles.panel, { borderColor: `${color}55`, backgroundColor: `${color}10` }]}>
-      <ThemedText type="label" style={{ color }}>
-        Expedition ability
-      </ThemedText>
-      <View style={styles.titleRow}>
-        <ThemedText type="smallBold" style={styles.grow}>
-          {ability.name}
-        </ThemedText>
-        <ThemedText type="pixel" style={{ color }}>
+      {known && (
+        <ThemedText type="pixel" style={{ color: trinket.color }}>
           {ability.value_label}
         </ThemedText>
-      </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        {ability.description}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textMuted">
-        Works when the companion displaying it goes along.
-      </ThemedText>
+      )}
     </View>
   );
 }
@@ -93,13 +98,12 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   spriteBox: { width: 26, alignItems: 'center', justifyContent: 'center' },
-  panel: {
-    gap: Spacing.one,
-    paddingVertical: Spacing.two + 2,
-    paddingHorizontal: Spacing.three - 4,
-    borderRadius: Radius.md,
-    borderWidth: 1,
+  panel: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three - 4 },
+  abilityTile: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  panelLocked: { borderColor: Colors.backgroundSelected },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
 });

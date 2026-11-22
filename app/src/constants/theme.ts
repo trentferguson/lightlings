@@ -42,6 +42,9 @@ export const Fonts = {
   headingSemi: 'Geist_600SemiBold',
   body: 'HankenGrotesk_400Regular',
   bodyMedium: 'HankenGrotesk_500Medium',
+  // Flavor quotes. Use this family instead of fontStyle: 'italic', which iOS can't
+  // synthesize for a custom font.
+  bodyItalic: 'HankenGrotesk_500Medium_Italic',
   bodyBold: 'HankenGrotesk_700Bold',
   // Pixel numbers to match the sprites. Jersey 10 over Pixelify Sans: Pixelify draws 5 as
   // an S (LV 15 read "LV 1S"). Jersey runs ~0.84x the visual size of Pixelify at the same
