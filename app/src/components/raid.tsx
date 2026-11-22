@@ -18,9 +18,9 @@ const RAID_COLOR = Colors.void;
 
 const SEAT = 64;
 
-// The weekly raid's card above Today's board: the name, one bar per encounter and the
-// countdown. Open, the bars are how the last try went and it shows the best odds; once
-// back they're this week's.
+// The weekly raid's card above Today's Board: the name and one bar per encounter (the
+// countdown is in the section header). Open, the bars are how the last try went and it
+// shows the best odds; once back they're this week's.
 export function RaidStrip({
   raid,
   now,
@@ -38,14 +38,9 @@ export function RaidStrip({
         accessible
         accessibilityLabel={`Raids unlock at level ${raid.unlock_level}`}>
         <RaidTile color={Colors.textMuted} quiet />
-        <View style={styles.grow}>
-          <ThemedText type="heading" themeColor="textSecondary">
-            Weekly raid
-          </ThemedText>
-          <ThemedText type="small" themeColor="textMuted">
-            Unlocks at level {raid.unlock_level}
-          </ThemedText>
-        </View>
+        <ThemedText type="heading" themeColor="textSecondary" style={styles.grow}>
+          Unlocks at level {raid.unlock_level}
+        </ThemedText>
       </View>
     );
   }
@@ -63,18 +58,13 @@ export function RaidStrip({
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`Weekly raid: ${offer.activity}, ${left} left${odds}`}
+        accessibilityLabel={`Weekly Raid: ${offer.activity}, ${left} left${odds}`}
         style={({ pressed }) => pressed && styles.pressed}>
         <View style={styles.strip}>
           <RaidTile color={Colors.accent} />
           <View style={styles.grow}>
             {name}
-            <View style={styles.inline}>
-              <EncounterPips raid={raid} />
-              <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
-                {left} left
-              </ThemedText>
-            </View>
+            <EncounterPips raid={raid} />
           </View>
           {offer.best_chance != null && (
             <View style={styles.odds}>
@@ -94,13 +84,13 @@ export function RaidStrip({
     );
   }
 
-  const status = !raid.result ? 'Fireteam inside' : `next in ${left}`;
+  const status = !raid.result ? 'Fireteam inside' : raid.result === 'cleared' ? 'Cleared' : 'Wiped';
   const how = raid.result === 'cleared' ? 'cleared, ' : raid.result === 'wiped' ? 'wiped, ' : '';
   return (
     <View
       style={[styles.strip, styles.quiet]}
       accessible
-      accessibilityLabel={`Weekly raid: ${offer.activity}, ${how}${raid.result ? `next raid in ${left}` : 'fireteam inside'}`}>
+      accessibilityLabel={`Weekly Raid: ${offer.activity}, ${how}${raid.result ? `next raid in ${left}` : 'fireteam inside'}`}>
       <RaidTile color={Colors.textMuted} />
       <View style={styles.grow}>
         {name}

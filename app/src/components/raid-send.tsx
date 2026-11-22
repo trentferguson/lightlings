@@ -30,7 +30,7 @@ export function RaidHeader({
     <View style={styles.header}>
       <View style={styles.grow}>
         <ThemedText type="label" style={{ color: RAID_COLOR }}>
-          Weekly raid · {timeLeft} left
+          Weekly Raid · {timeLeft} left
         </ThemedText>
         <ThemedText type="subtitle">{offer.activity}</ThemedText>
         {offer.location && (
