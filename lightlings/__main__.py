@@ -26,7 +26,7 @@ from lightlings.core.db import (
     user_context,
 )
 from lightlings.core.db.account import get_account
-from lightlings.core.db.migrate import make_revision
+from lightlings.core.db.migrate import MIGRATIONS_DIR, SHARED_MIGRATIONS_DIR, make_revision
 from lightlings.core.demo import (
     SIM_KINDS,
     DemoError,
@@ -41,6 +41,7 @@ from lightlings.core.integrations.bungie_client import (
     COMPONENT_CHARACTERS,
     COMPONENT_PROFILES,
     BungieAPIError,
+    BungieAuthError,
 )
 from lightlings.core.logging_config import setup_logging
 from lightlings.core.matcher import MatchResult, run_matcher, set_manual_check
@@ -54,6 +55,7 @@ logger = logging.getLogger(__name__)
 
 # Works anywhere on the command line (`--demo simulate ...` or `simulate ... --demo`)
 DEMO_FLAG = "--demo"
+RELINK_HINT = "Run: python -m lightlings auth"
 DEMO_DB = Path("data") / "demo.sqlite"
 
 
@@ -153,6 +155,8 @@ def cmd_sync(_args: argparse.Namespace) -> None:
     load_bond_rules()
     try:
         result = run_sync()
+    except BungieAuthError as exc:
+        sys.exit(f"Sync failed: {exc}. {RELINK_HINT}")
     except (BungieAPIError, SyncInProgressError, SyncDisabledError) as exc:
         sys.exit(f"Sync failed: {exc}")
 
@@ -193,6 +197,8 @@ def cmd_status(_args: argparse.Namespace) -> None:
             account.destiny_membership_id,
             [COMPONENT_PROFILES, COMPONENT_CHARACTERS],
         )
+    except BungieAuthError as exc:
+        sys.exit(f"\nProfile fetch failed: {exc}. {RELINK_HINT}")
     except BungieAPIError as exc:
         sys.exit(f"\nProfile fetch failed: {exc}")
 
@@ -288,13 +294,18 @@ def cmd_grant_bond(args: argparse.Namespace) -> None:
 def cmd_serve(args: argparse.Namespace, database_url: str | None) -> None:
     import uvicorn
 
-    from lightlings.web.app import create_app
+    from lightlings.web.app import StartupError, create_app
 
-    uvicorn.run(create_app(database_url), host=args.host, port=args.port)
+    try:
+        app = create_app(database_url)
+    except StartupError as exc:
+        sys.exit(f"ERROR: {exc}")
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 def cmd_revision(args: argparse.Namespace) -> None:
-    path = make_revision(args.message)
+    location = SHARED_MIGRATIONS_DIR if args.shared else MIGRATIONS_DIR
+    path = make_revision(args.message, script_location=location)
     if path is None:
         print("No changes: the models already match the migrations. Nothing written.")
         sys.exit(1)
@@ -343,6 +354,8 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8000)
     rev = sub.add_parser("revision", help="(dev) Write a migration for model changes")
     rev.add_argument("message", help='what changed, e.g. "add expedition notes"')
+    rev.add_argument("--shared", action="store_true",
+                     help="for hosted mode's shared.sqlite (core/db/shared.py) instead")
     args = parser.parse_args()
 
     load_env_file()

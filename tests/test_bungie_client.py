@@ -128,7 +128,7 @@ def test_access_tokens_are_reused_refreshed_or_need_reauth():
         "access-1")
     assert store.saved[0].access_token == "access-1"
 
-    with pytest.raises(BungieAuthError, match="auth"):
+    with pytest.raises(BungieAuthError, match="expired"):
         make_client(store=MemoryTokenStore(tokens(access_in=-10))).access_token()
     with pytest.raises(BungieAuthError, match="No Bungie account linked"):
         make_client(store=MemoryTokenStore()).access_token()

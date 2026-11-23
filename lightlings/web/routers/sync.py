@@ -1,23 +1,23 @@
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from lightlings.core.db import SyncRun, session_scope
-from lightlings.core.integrations.bungie_client import BungieAPIError, BungieAuthError
-from lightlings.core.progress import current_level
-from lightlings.core.sync import SyncDisabledError, SyncInProgressError, run_sync
-from lightlings.web.schemas import SyncResponse, SyncRunView
+from lightlings.core.integrations.bungie_client import BungieAuthError
+from lightlings.core.sync import SyncDisabledError, SyncInProgressError
+from lightlings.core.sync_worker import start_sync_now
+from lightlings.web.schemas import SyncRunView, SyncStartView
 
 router = APIRouter()
 
 
-# "Sync now" - blocks until done (a few seconds once the first sync is behind you)
-@router.post("/sync", response_model=SyncResponse)
-def sync_now() -> dict:
+# "Sync now": answers at once with the run (202 if it just started), which the app polls
+# until it isn't "running". A sync already in progress, or one that finished in the last
+# minute, comes back instead of starting another.
+@router.post("/sync", response_model=SyncStartView)
+def sync_now(response: Response) -> dict:
     try:
-        result = run_sync()
+        started = start_sync_now()
     except SyncInProgressError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except SyncDisabledError as exc:
@@ -29,26 +29,24 @@ def sync_now() -> dict:
         raise HTTPException(
             status_code=503, detail={"code": "bungie_reauth_required", "message": str(exc)}
         ) from None
-    except BungieAPIError as exc:
-        raise HTTPException(
-            status_code=502, detail={"code": "bungie_error", "message": str(exc)}
-        ) from None
 
+    if started.started:
+        response.status_code = status.HTTP_202_ACCEPTED
     with session_scope() as db:
-        level = current_level(db)
-    return {
-        "status": result.status,
-        "first_sync": result.first_sync,
-        "newly_completed": result.newly_completed,
-        "records_newly_completed": result.records_newly_completed,
-        "activities_added": result.activities_added,
-        "pgcrs_fetched": result.pgcrs_fetched,
-        "errors": result.errors,
-        "level": asdict(level),
-    }
+        run = db.get(SyncRun, started.run_id)
+        return {"started": started.started, "run": SyncRunView.model_validate(run)}
 
 
 @router.get("/sync/runs", response_model=list[SyncRunView])
 def sync_runs(limit: int = Query(10, ge=1, le=100)) -> list[SyncRun]:
     with session_scope() as db:
         return db.query(SyncRun).order_by(SyncRun.id.desc()).limit(limit).all()
+
+
+@router.get("/sync/runs/{run_id}", response_model=SyncRunView)
+def sync_run(run_id: int) -> SyncRun:
+    with session_scope() as db:
+        run = db.get(SyncRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No such sync")
+    return run

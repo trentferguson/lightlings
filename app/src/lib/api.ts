@@ -1,16 +1,15 @@
 // Thin client for the Lightlings backend.
 // Response types mirror lightlings/web/schemas.py.
+import { clearSession, sessionToken } from '@/lib/session';
 
 // Must be referenced with dot notation so Expo can inline it at build time
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
-// The backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the app
-// bundle in plain text - fine for a personal build, replaced by sign-in later.
+// A self-hosted backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the
+// app bundle in plain text - fine for a personal build. Hosted servers use the sign-in
+// session instead (lib/session.ts).
 const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
 
 const TIMEOUT_MS = 15_000;
-// "Sync now" blocks until the sync is done: ~3s normally, but a veteran's first
-// sync (years of history, then PGCRs) can take a minute or two
-const SYNC_TIMEOUT_MS = 180_000;
 
 export class ApiError extends Error {
   constructor(
@@ -38,6 +37,8 @@ export async function request<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const session = sessionToken();
+  const token = session ?? API_TOKEN;
   let resp: Response;
   try {
     resp = await fetch(`${API_URL}${path}`, {
@@ -45,7 +46,7 @@ export async function request<T>(
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
@@ -56,6 +57,10 @@ export async function request<T>(
   }
 
   const body = await resp.json().catch(() => null);
+  if (resp.status === 401 && session && session === sessionToken()) {
+    // Expired or signed out elsewhere: back to the sign-in screen
+    await clearSession();
+  }
   if (!resp.ok) {
     // FastAPI errors are {"detail": "..."} or {"detail": {"code", "message"}}
     const detail = body?.detail;
@@ -74,6 +79,7 @@ export type HealthComponent = {
 
 export type HealthResponse = {
   ok: boolean;
+  mode: 'selfhost' | 'hosted';
   components: Record<string, HealthComponent>;
 };
 
@@ -178,16 +184,24 @@ export type MatchChanges = { added: string[]; removed: string[]; updated: string
 
 export type CheckResponse = { changes: MatchChanges; level: Level };
 
-export type SyncResponse = {
-  status: 'success' | 'partial';
+export type SyncRun = {
+  id: number;
+  started_at: string;
+  finished_at: string | null;
+  // partial: some characters or PGCRs failed, the rest synced
+  status: 'running' | 'success' | 'partial' | 'error';
+  error_message: string | null;
+  error_code: 'bungie_reauth_required' | 'bungie_error' | 'error' | null;
   first_sync: boolean;
-  newly_completed: string[];
   records_newly_completed: number;
+  // Counts update while it runs, so they double as progress
   activities_added: number;
   pgcrs_fetched: number;
-  errors: string[];
-  level: Level;
+  completions_added: number;
 };
+
+// started: false = a sync already running, or one that finished under a minute ago
+export type SyncStart = { started: boolean; run: SyncRun };
 
 export type Bond = {
   // This round's level - starts over at 1 after each prestige
@@ -649,7 +663,16 @@ export const api = {
   content: (id: string) => request<Content>(`/api/content/${encodeURIComponent(id)}`),
   check: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'POST' }),
   uncheck: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'DELETE' }),
-  sync: () => request<SyncResponse>('/api/sync', { method: 'POST' }, SYNC_TIMEOUT_MS),
+  // Answers at once; follow the run with syncRun (lib/sync.ts does both)
+  sync: () => request<SyncStart>('/api/sync', { method: 'POST' }),
+  syncRun: (id: number) => request<SyncRun>(`/api/sync/runs/${id}`),
+  // For traits like "runs after 10pm": the server's LL_TIMEZONE can't fit every player
+  setTimezone: (timezone: string) =>
+    request<null>('/api/settings/timezone', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timezone }),
+    }),
   companions: () => request<CompanionsResponse>('/api/companions'),
   bounties: () => request<BountiesResponse>('/api/bounties'),
   celebrations: () => request<Celebrations>('/api/celebrations'),

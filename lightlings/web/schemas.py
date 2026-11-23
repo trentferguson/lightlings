@@ -506,6 +506,15 @@ class SyncRunView(BaseModel):
     records_newly_completed: int
     activities_added: int
     pgcrs_fetched: int
+    completions_added: int
+    # bungie_reauth_required, bungie_error or error, when status is "error"
+    error_code: str | None
+
+
+class SyncStartView(BaseModel):
+    # False: the run is one already in progress, or one that finished a moment ago
+    started: bool
+    run: SyncRunView
 
 
 class RarityView(BaseModel):

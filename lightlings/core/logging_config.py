@@ -3,6 +3,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from .config.env import getenv
+from .db.context import NoUserContext, current_user_id
 
 LOG_DIR_ENV_VAR = "LL_LOG_DIR"
 
@@ -29,15 +30,29 @@ def level_from_name(name: str) -> int:
     return getattr(logging, name.upper(), logging.INFO)
 
 
-def _configure_handlers(root: logging.Logger, level: int, log_file: Path) -> None:
+class _UserTag(logging.Filter):
+    # Hosted logs interleave every user's syncs and requests; this stamps each line with
+    # whose context it ran in (first 8 characters of the id, "-" outside any)
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            record.user = current_user_id()[:8]
+        except NoUserContext:
+            record.user = "-"
+        return True
+
+
+def _configure_handlers(
+    root: logging.Logger, level: int, log_file: Path | None, tag_users: bool
+) -> None:
     existing_handler_types = {type(handler) for handler in root.handlers}
 
+    user = " [%(user)s]" if tag_users else ""
     formatter = logging.Formatter(
-        fmt="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        fmt=f"%(asctime)s [%(levelname)s] %(name)s{user}: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    if RotatingFileHandler not in existing_handler_types:
+    if log_file is not None and RotatingFileHandler not in existing_handler_types:
         file_handler = RotatingFileHandler(
             log_file, maxBytes=5_000_000, backupCount=3, encoding="utf-8"
         )
@@ -51,8 +66,25 @@ def _configure_handlers(root: logging.Logger, level: int, log_file: Path) -> Non
         console_handler.setLevel(level)
         root.addHandler(console_handler)
 
+    for handler in root.handlers:
+        handler.setFormatter(formatter)
+        if tag_users and not any(isinstance(f, _UserTag) for f in handler.filters):
+            handler.addFilter(_UserTag())
 
-def setup_logging(level: int | str = logging.INFO, reconfigure: bool = False) -> None:
+
+class _HideAuthUrls(logging.Filter):
+    # uvicorn's access log prints query strings, and /auth/* ones carry OAuth and login
+    # codes. They're single use, but there's no reason to keep them.
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args if isinstance(record.args, tuple) else ()
+        return not (len(args) > 2 and str(args[2]).startswith("/auth/"))
+
+
+def setup_logging(
+    level: int | str = logging.INFO, reconfigure: bool = False, hosted: bool = False
+) -> None:
+    # hosted: stdout only (the platform collects it; nothing on the data volume) and
+    # every line tagged with its user
     if isinstance(level, str):
         level = level_from_name(level)
 
@@ -62,9 +94,10 @@ def setup_logging(level: int | str = logging.INFO, reconfigure: bool = False) ->
     if reconfigure:
         root.handlers.clear()
 
-    log_file = get_log_file()
-    log_file.parent.mkdir(parents=True, exist_ok=True)
-    _configure_handlers(root, level, log_file)
+    log_file = None if hosted else get_log_file()
+    if log_file is not None:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+    _configure_handlers(root, level, log_file, tag_users=hosted)
 
     for handler in root.handlers:
         handler.setLevel(level)
@@ -73,6 +106,10 @@ def setup_logging(level: int | str = logging.INFO, reconfigure: bool = False) ->
     # job run at INFO; our scheduler logs what matters itself.
     for noisy in ("urllib3", "httpcore", "httpx", "apscheduler"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _HideAuthUrls) for f in access.filters):
+        access.addFilter(_HideAuthUrls())
 
     logging.captureWarnings(True)
     root.debug(

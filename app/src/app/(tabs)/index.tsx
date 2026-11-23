@@ -1,8 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BountiesCard } from '@/components/bounties-card';
 import { CompanionHero } from '@/components/companion-hero';
@@ -18,6 +25,9 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { variantColor } from '@/components/ui/tag';
 import { BottomTabInset, Colors, Spacing } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
+import { deleteAccount, signOut } from '@/lib/auth';
+import { runSync } from '@/lib/sync';
+import { useAuthStatus } from '@/lib/session';
 import { WishCard } from '@/components/wish-card';
 import {
   api,
@@ -32,6 +42,9 @@ import { requestCelebrationCheck } from '@/lib/celebration-events';
 import { shortDate, variantLabel } from '@/lib/format';
 
 export default function HomeScreen() {
+  const auth = useAuthStatus();
+  // The safe area only covers the top, so the tab bar's room includes the home indicator
+  const bottomInset = useSafeAreaInsets().bottom;
   const summary = useApiData(api.summary);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -103,19 +116,37 @@ export default function HomeScreen() {
   const sync = async () => {
     setSyncing(true);
     setSyncMessage(null);
+    const reauthText =
+      auth === 'signed-in'
+        ? 'Your Bungie login expired - sign out and sign in again'
+        : 'Bungie login expired - re-run auth on the server';
     try {
-      const result = await api.sync();
-      const count = result.newly_completed.length;
-      setSyncMessage({
-        text: count ? `${count} new completion${count === 1 ? '' : 's'}!` : 'Up to date',
-        error: false,
+      const run = await runSync((progress) => {
+        if (progress.activities_added > 0) {
+          setSyncMessage({ text: `Syncing… ${progress.activities_added} activities so far`, error: false });
+        }
       });
+      if (run.status === 'error') {
+        setSyncMessage({
+          text:
+            run.error_code === 'bungie_reauth_required'
+              ? reauthText
+              : run.error_code === 'bungie_error'
+                ? "Bungie didn't answer - it might be down for maintenance"
+                : 'Sync failed - try again in a bit',
+          error: true,
+        });
+      } else {
+        const count = run.completions_added;
+        setSyncMessage({
+          text: count ? `${count} new completion${count === 1 ? '' : 's'}!` : 'Up to date',
+          error: false,
+        });
+      }
     } catch (e) {
       const reauth = e instanceof ApiError && e.code === 'bungie_reauth_required';
       setSyncMessage({
-        text: reauth
-          ? 'Bungie login expired - re-run auth on the server'
-          : e instanceof Error ? e.message : String(e),
+        text: reauth ? reauthText : e instanceof Error ? e.message : String(e),
         error: true,
       });
     } finally {
@@ -141,7 +172,7 @@ export default function HomeScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: styles.content.paddingBottom + bottomInset }]}
           showsVerticalScrollIndicator={false}
           // Pull to refresh runs a real sync, not just a reload
           refreshControl={
@@ -229,6 +260,28 @@ export default function HomeScreen() {
               )}
             </>
           )}
+          {/* Temporary, until the settings screen exists */}
+          {auth === 'signed-in' && (
+            <View style={styles.accountLinks}>
+              <ThemedText
+                type="small"
+                themeColor="textMuted"
+                onPress={signOut}
+                accessibilityRole="button">
+                Sign out
+              </ThemedText>
+              <ThemedText type="small" themeColor="textMuted">
+                ·
+              </ThemedText>
+              <ThemedText
+                type="small"
+                themeColor="danger"
+                onPress={confirmDeleteAccount}
+                accessibilityRole="button">
+                Delete account
+              </ThemedText>
+            </View>
+          )}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -304,6 +357,27 @@ function BondMessage({ text, error }: { text: string; error: boolean }) {
   );
 }
 
+function confirmDeleteAccount() {
+  Alert.alert(
+    'Delete your account?',
+    'This deletes your companions, Bond, expeditions, trinkets and checklist ticks for good. ' +
+      'Your Destiny data stays with Bungie. To fully disconnect, also remove Lightlings ' +
+      'from the authorized apps in your Bungie.net settings.',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          deleteAccount().catch(() =>
+            Alert.alert("Couldn't delete your account", 'Check your connection and try again.'),
+          );
+        },
+      },
+    ],
+  );
+}
+
 function ErrorCard({ message }: { message: string }) {
   return (
     <Card>
@@ -323,6 +397,7 @@ const styles = StyleSheet.create({
     paddingBottom: BottomTabInset + Spacing.four,
   },
   center: { textAlign: 'center' },
+  accountLinks: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.two },
   feed: { gap: 0, paddingVertical: Spacing.one },
   separated: { borderTopWidth: 1, borderTopColor: Colors.border },
   feedRow: {
