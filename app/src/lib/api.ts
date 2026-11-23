@@ -666,6 +666,13 @@ export const api = {
   // Answers at once; follow the run with syncRun (lib/sync.ts does both)
   sync: () => request<SyncStart>('/api/sync', { method: 'POST' }),
   syncRun: (id: number) => request<SyncRun>(`/api/sync/runs/${id}`),
+  // For traits like "runs after 10pm": the server's LL_TIMEZONE can't fit every player
+  setTimezone: (timezone: string) =>
+    request<null>('/api/settings/timezone', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timezone }),
+    }),
   companions: () => request<CompanionsResponse>('/api/companions'),
   bounties: () => request<BountiesResponse>('/api/bounties'),
   celebrations: () => request<Celebrations>('/api/celebrations'),

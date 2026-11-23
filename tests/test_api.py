@@ -137,3 +137,19 @@ def test_auth_errors_and_limits(monkeypatch):
         assert client.get("/api/summary",
                           headers={"Authorization": "Bearer s3cret"}).status_code == 200
         assert client.get("/api/health").status_code == 200  # stays open for the healthcheck
+
+
+def test_the_phone_sets_the_time_zone():
+    from zoneinfo import ZoneInfo
+
+    from lightlings.core.bond import player_zone
+
+    with TestClient(app) as client:
+        assert player_zone() == ZoneInfo("UTC")  # LL_TIMEZONE's default until the app says
+        assert client.put("/api/settings/timezone",
+                          json={"timezone": "America/Chicago"}).status_code == 204
+        assert player_zone() == ZoneInfo("America/Chicago")
+        for bad in ("Mars/Olympus", "../etc", "x" * 65):
+            assert client.put("/api/settings/timezone",
+                              json={"timezone": bad}).status_code == 422
+        assert player_zone() == ZoneInfo("America/Chicago")

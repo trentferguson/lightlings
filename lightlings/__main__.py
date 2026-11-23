@@ -41,6 +41,7 @@ from lightlings.core.integrations.bungie_client import (
     COMPONENT_CHARACTERS,
     COMPONENT_PROFILES,
     BungieAPIError,
+    BungieAuthError,
 )
 from lightlings.core.logging_config import setup_logging
 from lightlings.core.matcher import MatchResult, run_matcher, set_manual_check
@@ -54,6 +55,7 @@ logger = logging.getLogger(__name__)
 
 # Works anywhere on the command line (`--demo simulate ...` or `simulate ... --demo`)
 DEMO_FLAG = "--demo"
+RELINK_HINT = "Run: python -m lightlings auth"
 DEMO_DB = Path("data") / "demo.sqlite"
 
 
@@ -153,6 +155,8 @@ def cmd_sync(_args: argparse.Namespace) -> None:
     load_bond_rules()
     try:
         result = run_sync()
+    except BungieAuthError as exc:
+        sys.exit(f"Sync failed: {exc}. {RELINK_HINT}")
     except (BungieAPIError, SyncInProgressError, SyncDisabledError) as exc:
         sys.exit(f"Sync failed: {exc}")
 
@@ -193,6 +197,8 @@ def cmd_status(_args: argparse.Namespace) -> None:
             account.destiny_membership_id,
             [COMPONENT_PROFILES, COMPONENT_CHARACTERS],
         )
+    except BungieAuthError as exc:
+        sys.exit(f"\nProfile fetch failed: {exc}. {RELINK_HINT}")
     except BungieAPIError as exc:
         sys.exit(f"\nProfile fetch failed: {exc}")
 

@@ -35,6 +35,7 @@ from lightlings.web.routers import (
     expeditions_router,
     goals_router,
     health_router,
+    settings_router,
     summary_router,
     sync_router,
     trinkets_router,
@@ -97,7 +98,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     problems = config.startup_problems()
     if problems:
         raise StartupError("Hosted mode can't start: " + "; ".join(problems))
-    setup_logging(level=config.log_level)
+    setup_logging(level=config.log_level, hosted=config.hosted)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -150,6 +151,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         expeditions_router,
         trinkets_router,
         triumphs_router,
+        settings_router,
     ):
         app.include_router(router, prefix="/api", dependencies=[Depends(user_database)])
 

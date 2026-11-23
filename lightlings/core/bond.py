@@ -29,6 +29,7 @@ from .db import (
     utcnow,
 )
 from .db.account import get_account
+from .db.preferences import get_preference, set_preference
 from .traits import RunContext, RunTraits
 from .wishes import day_start
 
@@ -271,14 +272,32 @@ class _BondClock:
         return bond_for_xp(total, prestiges).best_level, prestiges
 
 
+TIMEZONE_KEY = "timezone"
+
+
+def valid_timezone(name: str) -> bool:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return True
+
+
 def player_zone() -> tzinfo:
-    # The player's time zone, for traits like "runs after 10pm" and trinket conditions
-    name = load_config().timezone
+    # The player's time zone, for traits like "runs after 10pm" and trinket conditions:
+    # the one their phone reports (PUT /api/settings/timezone), else LL_TIMEZONE. Hosted
+    # can't use one process-wide zone for everyone.
+    stored = get_preference(TIMEZONE_KEY) or {}
+    name = stored.get("name") or load_config().timezone
     try:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError):
-        logger.warning("Unknown LL_TIMEZONE '%s' - using UTC", name)
+        logger.warning("Unknown time zone '%s' - using UTC", name)
         return UTC
+
+
+def set_player_zone(name: str) -> None:
+    set_preference(TIMEZONE_KEY, {"name": name})
 
 
 def _dedupe(runs: list[ActivityRun]) -> list[ActivityRun]:

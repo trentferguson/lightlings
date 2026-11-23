@@ -106,7 +106,7 @@ def begin_sync(client: BungieClient | None = None) -> PendingSync:
         )
     account = get_account()
     if account is None:
-        raise BungieAuthError("No Bungie account linked. Run: python -m lightlings auth")
+        raise BungieAuthError("No Bungie account linked")
     if is_demo_account(account):
         raise SyncDisabledError(
             "Demo account - sync disabled (use the simulate command to add runs)"

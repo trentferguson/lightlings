@@ -184,18 +184,13 @@ class BungieClient:
     def access_token(self) -> str:
         tokens = self.token_store.load() if self.token_store else None
         if tokens is None:
-            raise BungieAuthError(
-                "No Bungie account linked. Run: python -m lightlings auth"
-            )
+            raise BungieAuthError("No Bungie account linked")
 
         if tokens.access_valid:
             return tokens.access_token
 
         if not tokens.refresh_valid:
-            raise BungieAuthError(
-                "Bungie tokens expired and can't be refreshed. "
-                "Run: python -m lightlings auth"
-            )
+            raise BungieAuthError("Bungie tokens expired and can't be refreshed")
 
         logger.info("Refreshing Bungie access token")
         refreshed = self.refresh(tokens.refresh_token)

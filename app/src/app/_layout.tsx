@@ -15,6 +15,7 @@ import { useEffect } from 'react';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { CelebrationHost } from '@/components/celebration-host';
 import { Colors, Fonts } from '@/constants/theme';
+import { api } from '@/lib/api';
 import { initAuth } from '@/lib/auth';
 import { useAuthStatus } from '@/lib/session';
 
@@ -53,6 +54,12 @@ export default function RootLayout() {
   }, []);
   // Hosted servers need a sign-in first; self-hosted ones go straight in
   const inside = auth === 'signed-in' || auth === 'not-needed';
+  useEffect(() => {
+    if (!inside) return;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Best effort: without it, time-of-day traits use the server's zone
+    if (timezone) api.setTimezone(timezone).catch(() => {});
+  }, [inside]);
 
   // The splash stays up until AnimatedSplashOverlay mounts and hides it, so
   // rendering nothing here holds the splash while fonts load. On a font error,

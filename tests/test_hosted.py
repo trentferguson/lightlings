@@ -173,3 +173,17 @@ def test_hosted_requests_only_ever_see_their_own_user(hosted, tmp_path):
                                                     "details": None}
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404
+
+
+def test_hosted_logs_say_whose_work_it_was():
+    import logging
+
+    from lightlings.core.logging_config import _UserTag
+
+    record = logging.LogRecord("x", logging.INFO, "", 0, "hello", (), None)
+    with user_context("local"):
+        assert _UserTag().filter(record) and record.user == "local"
+    # A fresh thread has no user (tests otherwise run as the local one)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(_UserTag().filter, record).result()
+    assert record.user == "-"
