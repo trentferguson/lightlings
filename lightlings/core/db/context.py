@@ -82,7 +82,7 @@ def engine_for(user_id: str) -> Engine:
     with _guard:
         engine = _engines.get(user_id)
         if engine is None:
-            engine = _make_engine(database_url(user_id))
+            engine = make_engine(database_url(user_id))
             _engines[user_id] = engine
         return engine
 
@@ -91,11 +91,11 @@ def current_engine() -> Engine:
     return engine_for(current_user_id())
 
 
-def _make_engine(url: URL) -> Engine:
+def make_engine(url: URL | str) -> Engine:
     # NullPool: a cached engine holds no open connections, so one per user costs no file
     # handles (a pooled SQLite engine keeps several open, and a thousand users' worth
     # would pass the usual open-file limit).
-    engine = create_engine(url, poolclass=NullPool)
+    engine = create_engine(make_url(url), poolclass=NullPool)
     if engine.dialect.name == "sqlite":
         # Registered per engine, inside the factory, so no file can end up running without
         # WAL or foreign keys

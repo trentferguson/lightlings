@@ -100,6 +100,7 @@ uv pip compile lightlings/requirements.in --universal --python-version 3.12 --ge
 #   2. autogenerate (compares the models with a throwaway DB at head - never opens the real one;
 #      refuses to write a file when nothing changed):
 .venv\Scripts\python -m lightlings revision "add expedition notes"
+#      (hosted mode's shared.sqlite has its own history: add --shared; models in core/db/shared.py)
 #   3. read the new versions/NNNN_*.py - autogenerate misses renames (it sees drop + add) and data changes
 #   4. it runs on the next startup (init_db). tests/test_db.py fails if a model change has no migration.
 
@@ -148,6 +149,7 @@ Swagger UI: `http://localhost:8000/docs`
 - `LL_INSTANT_EXPEDITIONS` — `1` makes expeditions return the moment they're sent (for testing; trips are backdated, outcomes unchanged)
 - `LL_TIMEZONE` — your IANA time zone (e.g. `America/Chicago`) for trait conditions like "runs after 10pm"; default UTC. Resets stay in UTC.
 - `LL_DB`, `LL_LOG_DIR`, `LL_CONTENT_DIR` — path overrides
+- `LL_MODE` — `selfhost` (default) or `hosted` (multi-user, in progress: `docs/hosting-review.md` Phase B). Hosted keeps `shared.sqlite` (users, sessions; `core/db/shared.py`) and `users/<id>.sqlite` under `LL_DATA_DIR`, resolves the bearer token as a session (`core/sessions.py`), turns Swagger off, and refuses to start without `LL_BUNGIE_CLIENT_SECRET` and `LL_TOKEN_KEY` or with `LL_INSTANT_EXPEDITIONS` on (`AppConfig.startup_problems`). User ids come only from `new_user_id()`; `core/db/users.py` is the one place an id becomes a path.
 
 `app/.env.local`: `EXPO_PUBLIC_API_URL` — backend URL as seen from the phone (the PC's LAN IP).
 

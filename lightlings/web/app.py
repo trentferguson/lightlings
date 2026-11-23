@@ -12,6 +12,8 @@ from lightlings.core.catalog import get_catalog
 from lightlings.core.companions import load_companions
 from lightlings.core.config import load_config, load_env_file
 from lightlings.core.db import LOCAL_USER, use_local_database
+from lightlings.core.db.shared import use_shared_database
+from lightlings.core.db.users import shared_database_path
 from lightlings.core.expeditions import load_expeditions
 from lightlings.core.habitats import load_habitats
 from lightlings.core.logging_config import setup_logging
@@ -55,26 +57,54 @@ def _load_content() -> None:
     check_content(get_catalog())
 
 
+class StartupError(RuntimeError):
+    pass
+
+
+def _start_selfhost(database_url: str | None) -> None:
+    if not load_config().api_token:
+        logger.warning("LL_API_TOKEN is not set - API auth is DISABLED")
+    _load_content()
+    use_local_database(database_url)
+    # Migrate, write the catalog if it changed, rematch so catalog edits (new goals,
+    # fixed hashes) take effect, start the equip history
+    ensure_ready(LOCAL_USER, rematch=True)
+    start_sync_scheduler()
+
+
+def _start_hosted() -> None:
+    problems = load_config().startup_problems()
+    if problems:
+        raise StartupError("Hosted mode can't start: " + "; ".join(problems))
+    _load_content()
+    shared = shared_database_path()
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    use_shared_database(f"sqlite:///{shared.resolve()}")
+    # User files are made ready on their first request (web/deps.py), not here
+    logger.warning("Hosted mode: background sync isn't multi-user yet, so it's off")
+
+
 def create_app(database_url: str | None = None) -> FastAPI:
     # `database_url` is for the CLI's --demo; otherwise the self-host database comes from
     # LL_DB (or the default file), read at startup
     load_env_file()
-    setup_logging(level=load_config().log_level)
+    config = load_config()
+    setup_logging(level=config.log_level)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        if not load_config().api_token:
-            logger.warning("LL_API_TOKEN is not set - API auth is DISABLED")
-        _load_content()
-        use_local_database(database_url)
-        # Migrate, write the catalog if it changed, rematch so catalog edits (new goals,
-        # fixed hashes) take effect, start the equip history
-        ensure_ready(LOCAL_USER, rematch=True)
-        start_sync_scheduler()
+        if config.hosted:
+            _start_hosted()
+        else:
+            _start_selfhost(database_url)
         yield
         stop_sync_scheduler()
 
-    app = FastAPI(title="Lightlings API", lifespan=lifespan)
+    # Hosted: no public Swagger (it maps every route for whoever asks)
+    docs = (
+        {"docs_url": None, "redoc_url": None, "openapi_url": None} if config.hosted else {}
+    )
+    app = FastAPI(title="Lightlings API", lifespan=lifespan, **docs)
 
     # Lets the Expo web preview (a browser page on localhost:8081) call the API. The
     # phone app doesn't need this - only browsers enforce CORS. Limited to localhost
@@ -90,7 +120,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # needs the LL_API_TOKEN bearer token and runs inside that user's context
     # (web/deps.py). It's attached here, not in each router, so a new router can't forget
     # it - without it, database access fails with NoUserContext.
-    app.include_router(health_router, prefix="/api", dependencies=[Depends(local_database)])
+    # Hosted health reads no user's data at all
+    health_deps = [] if config.hosted else [Depends(local_database)]
+    app.include_router(health_router, prefix="/api", dependencies=health_deps)
     for router in (
         summary_router,
         content_router,

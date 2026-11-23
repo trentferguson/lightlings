@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -26,3 +29,29 @@ class AppConfig(BaseModel):
     # "runs after 10pm". Destiny's resets stay in UTC regardless.
     timezone: str = "UTC"
     log_level: str = "INFO"
+    # selfhost: one user, one file (LL_DB), static LL_API_TOKEN. hosted: many users who
+    # sign in with Bungie, a shared.sqlite plus one file per user under data_dir.
+    mode: Literal["selfhost", "hosted"] = "selfhost"
+    data_dir: Path = Path("data")
+    # Fernet key(s) for the Bungie tokens at rest, comma-separated for rotation
+    token_key: str | None = None
+
+    @property
+    def hosted(self) -> bool:
+        return self.mode == "hosted"
+
+    def startup_problems(self) -> list[str]:
+        # Hosted mode refuses to start on any of these rather than run half-configured
+        if not self.hosted:
+            return []
+        problems = []
+        if not self.bungie.configured:
+            problems.append("LL_BUNGIE_API_KEY and LL_BUNGIE_CLIENT_ID are required")
+        if not self.bungie.client_secret:
+            # Without it Bungie gives no refresh tokens: everyone re-signs in hourly
+            problems.append("LL_BUNGIE_CLIENT_SECRET is required (a Confidential Bungie app)")
+        if not self.token_key:
+            problems.append("LL_TOKEN_KEY is required (encrypts Bungie tokens at rest)")
+        if self.instant_expeditions:
+            problems.append("LL_INSTANT_EXPEDITIONS must be off")
+        return problems

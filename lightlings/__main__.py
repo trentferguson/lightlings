@@ -26,7 +26,7 @@ from lightlings.core.db import (
     user_context,
 )
 from lightlings.core.db.account import get_account
-from lightlings.core.db.migrate import make_revision
+from lightlings.core.db.migrate import MIGRATIONS_DIR, SHARED_MIGRATIONS_DIR, make_revision
 from lightlings.core.demo import (
     SIM_KINDS,
     DemoError,
@@ -294,7 +294,8 @@ def cmd_serve(args: argparse.Namespace, database_url: str | None) -> None:
 
 
 def cmd_revision(args: argparse.Namespace) -> None:
-    path = make_revision(args.message)
+    location = SHARED_MIGRATIONS_DIR if args.shared else MIGRATIONS_DIR
+    path = make_revision(args.message, script_location=location)
     if path is None:
         print("No changes: the models already match the migrations. Nothing written.")
         sys.exit(1)
@@ -343,6 +344,8 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8000)
     rev = sub.add_parser("revision", help="(dev) Write a migration for model changes")
     rev.add_argument("message", help='what changed, e.g. "add expedition notes"')
+    rev.add_argument("--shared", action="store_true",
+                     help="for hosted mode's shared.sqlite (core/db/shared.py) instead")
     args = parser.parse_args()
 
     load_env_file()
