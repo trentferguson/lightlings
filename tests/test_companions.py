@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
 
-from lightlings.core import habitats
+from lightlings.core import habitats, trinkets
 from lightlings.core.companions import (
     RenameError,
     _load_one,
@@ -253,7 +253,7 @@ def test_companion_api(monkeypatch):
 
         # Trinket display and prestige refuse what isn't earned yet
         collection = client.get("/api/trinkets").json()
-        assert (collection["total"], collection["found"]) == (3, 0)
+        assert (collection["total"], collection["found"]) == (len(trinkets.get_trinkets()), 0)
         assert [r["id"] for r in collection["rarities"]][-1] == "exotic"
         refused = client.put("/api/companions/chicken/display", json={"right": "tower-token"})
         assert refused.status_code == 409 and "haven't found" in refused.json()["detail"]

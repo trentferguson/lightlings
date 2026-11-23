@@ -172,6 +172,8 @@ class Expedition(Base):
     # Raids only: how far they got, rolled at send - {"total", "cleared", "encounters":
     # [{"name", "boss", "result", "attempts", "line"}]} for each encounter they reached
     raid: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # A comms_relay trinket's multiplier on the speed-up per run, fixed at send; None = 1
+    speedup: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class CompanionPrestige(Base):

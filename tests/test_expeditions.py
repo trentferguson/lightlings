@@ -23,6 +23,7 @@ from lightlings.core.db import (
 from lightlings.core.expeditions import (
     RAID_SLOT,
     Boosts,
+    Carried,
     ExpeditionError,
     ExpeditionRules,
     Friends,
@@ -50,6 +51,8 @@ from lightlings.core.expeditions import (
     preview_friends,
     preview_trinkets,
     reopen_board,
+    returns_at,
+    roll_loot,
     send,
     shared_trips,
     success_parts,
@@ -58,6 +61,7 @@ from lightlings.core.expeditions import (
 from lightlings.core.matcher import run_matcher
 from lightlings.core.trinkets import (
     AbilityDef,
+    TripContext,
     collection_view,
     found_trinkets,
     load_trinkets,
@@ -420,9 +424,19 @@ def test_rules_are_checked_on_load(tmp_path, caplog):
     assert "only rare trinkets and up" in caplog.text
 
 
+def keep_only(*trinket_ids):
+    # Tests that count what can drop use a fixed set, so adding content never breaks
+    # them (the fixture reloads the shipped trinkets afterwards)
+    trinkets._trinkets[:] = [t for t in trinkets._trinkets if t.id in trinket_ids]
+
+
+ORIGINAL_THREE = ("tower-token", "ghostlight-lantern", "paracausal-shard")
+
+
 def test_shipped_trinkets_and_how_they_roll():
     loaded = {t.id: t for t in trinkets.get_trinkets()}
-    assert set(loaded) == {"tower-token", "ghostlight-lantern", "paracausal-shard"}
+    assert set(ORIGINAL_THREE) <= set(loaded)
+    keep_only(*ORIGINAL_THREE)
     shard = loaded["paracausal-shard"]
     assert len(shard.rows) == shard.height and len(shard.rows[0]) == shard.width
     assert list(trinkets.get_rarities())[-1] == "exotic"
@@ -442,6 +456,7 @@ def test_shipped_trinkets_and_how_they_roll():
 
 
 def test_loot_is_rolled_at_send_and_revealed_in_stages():
+    keep_only(*ORIGINAL_THREE)
     force_loot("lost_sector")
     with session_scope() as db:
         expedition = send(db, slot_of("lost_sector"), ["engram"], NOW)
@@ -465,7 +480,7 @@ def test_loot_is_rolled_at_send_and_revealed_in_stages():
         assert expedition_view(db, collected, [], later)["loot"]["trinket"]["id"] == (
             expedition.loot["trinket_id"])
         view = collection_view(db, {"dungeon": "Dungeon"})
-    assert (view["found"], view["total"]) == (1, 3)
+    assert (view["found"], view["total"]) == (1, len(trinkets.get_trinkets()))
     assert next(t for t in view["trinkets"] if t["found"])["first_found"]["finder"] == "Engram"
     shard = next(t for t in view["trinkets"] if t["id"] == "paracausal-shard")
     assert shard["sources"] == ["Dungeon expeditions"] and not shard["found"]
@@ -507,18 +522,268 @@ def test_a_displayed_trinket_helps_its_own_fireteam():
     assert any("Paracausal Shard" in line for line in expedition.report)
 
 
-def test_abilities_combine():
-    def carried(**effect):
-        ability = AbilityDef(name="x", description="x", effect=effect)
-        return SimpleNamespace(trinket=SimpleNamespace(ability=ability))
+_trinket_ids = count()
 
+
+def carried(companion_id="crow", active=True, rarity="exotic", **effect):
+    ability = AbilityDef(name="x", description="x", effect=effect)
+    n = next(_trinket_ids)
+    trinket = SimpleNamespace(id=f"t{n}", name=f"T{n}", rarity=rarity, ability=ability)
+    return Carried(companion(companion_id), trinket, active)
+
+
+def test_abilities_combine():
     boosts = combine([carried(success=0.03), carried(success=0.05), carried(faster=0.25),
-                      carried(faster=0.25), carried(loot_chance=1.2), carried(rarity_boost=0.3)])
+                      carried(faster=0.25), carried(loot_chance=1.2), carried(rarity_boost=0.3),
+                      carried(success=0.5, active=False)])
     assert boosts == Boosts(success=0.08, loot_chance=1.2, rarity_boost=0.3, time=0.5625)
+    # Of the others, the best one counts
+    others = combine([carried(salvage=0.5), carried(salvage=0.65), carried(comms_relay=2),
+                      carried(comms_relay=1.5), carried(rarity_floor="uncommon"),
+                      carried(new_stock=True), carried("engram", honorary_specialist=True),
+                      carried("chicken", friendship_bracelet=True)])
+    assert (others.salvage, others.speedup, others.rarity_floor, others.new_stock) == (
+        0.65, 2, "uncommon", True)
+    assert (others.honorary, others.bracelets) == ({"engram"}, {"chicken"})
     lost_sector = get_expedition_rules().type_for("lost_sector")
     # 0.35 x 1.2, and never above certain
     assert loot_chance(lost_sector, boosts) == pytest.approx(0.42)
     assert loot_chance(lost_sector, Boosts(loot_chance=5)) == 1
+
+
+def trip(team_size=1, specialist=False, with_friend=False, bond=1, after_wipe=False,
+         when=NOW):
+    return TripContext(team_size, specialist, with_friend, bond, after_wipe, when)
+
+
+def test_ability_conditions_and_stacks_are_checked_on_load():
+    def ability(**fields):
+        return AbilityDef(name="x", description="x", **fields)
+
+    for bad, problem in [
+        ({"effect": {"success": 0.02}, "when": {"sunny": True}}, "unknown condition"),
+        ({"effect": {"success": 0.02}, "when": {"hour": [22]}}, "when.hour"),
+        ({"effect": {"success": 0.02}, "when": {"alone": True},
+          "stacks": {"per": "teammates", "max": 0.04}}, "not both"),
+        ({"effect": {"new_stock": True}, "stacks": {"per": "teammates", "max": 1}}, "can stack"),
+        ({"effect": {"success": 0.02}, "stacks": {"per": "hats", "max": 0.04}}, "isn't a count"),
+        ({"effect": {"new_stock": 1}}, "on or off"),
+        ({"effect": {"rarity_floor": 2}}, "names a rarity"),
+        ({"effect": {"salvage": 1.5}}, "between 0 and 1"),
+        ({"effect": {"comms_relay": 0.5}}, "above 1"),
+    ]:
+        with pytest.raises(ValidationError, match=problem):
+            ability(**bad)
+
+    night = ability(effect={"success": 0.05}, when={"hour": [22, 4], "alone": True})
+    assert night.condition_label() == "10pm–4am · Alone"
+    assert night.applies("dungeon", trip(when=datetime(2026, 11, 12, 23)))
+    assert not night.applies("dungeon", trip(when=datetime(2026, 11, 12, 12)))
+    assert not night.applies("dungeon", trip(team_size=2, when=datetime(2026, 11, 12, 23)))
+
+    # Your Friday to Monday, in your time zone
+    weekend = ability(effect={"rarity_boost": 0.4}, when={"weekend": True})
+    assert weekend.condition_label() == "Fri–Mon"
+    assert not weekend.applies("dungeon", trip(when=NOW))  # a Thursday
+    assert weekend.applies("dungeon", trip(when=NOW + timedelta(days=1)))
+    assert weekend.applies("dungeon", trip(when=NOW + timedelta(days=4)))  # Monday
+    assert not weekend.applies("dungeon", trip(when=NOW + timedelta(days=5)))
+
+    horn = ability(effect={"success": 0.02}, stacks={"per": "teammates", "max": 0.05})
+    assert (horn.value_label(), horn.condition_label()) == ("up to +5%", "+2% per teammate")
+    assert not horn.applies("dungeon", trip(team_size=1))  # nobody to count
+    assert [horn.amount(trip(team_size=n)) for n in (2, 3, 4)] == [0.02, 0.04, 0.05]
+    lucky = ability(effect={"loot_chance": 1.05}, stacks={"per": "carrier_bond", "max": 1.2})
+    assert [lucky.amount(trip(bond=n)) for n in (1, 3, 10)] == [1.05, 1.15, 1.2]
+    assert ability(effect={"rarity_floor": "uncommon"}).value_label() == "Uncommon+"
+    assert ability(effect={"salvage": 0.65}).value_label() == "65% on wipes"
+
+
+def test_conditions_decide_when_a_trinket_works():
+    own("ghostlight-lantern")
+    show("crow", "ghostlight-lantern")
+    lantern = trinket_by_id("ghostlight-lantern").ability
+    lantern.when = {"alone": True}
+    with session_scope() as db:
+        alone = preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)
+        crowd = preview_trinkets(db, slot_of("dungeon"), ["crow", "engram"], NOW)
+        crowd_odds = dict(success_parts_for(db, ["crow", "engram"]))
+    [works], [waits] = alone["trinkets"], crowd["trinkets"]
+    assert (works["active"], works["value_label"], works["ability"]["condition"]) == (
+        True, "+3%", "Alone")
+    assert not waits["active"] and "trinkets" not in crowd_odds
+
+    # After a wipe: the last report you *collected*. One still out is a secret.
+    lantern.when = {"after_wipe": True}
+    past_trip("engram", success=False, days_ago=2)
+    past_trip("engram", success=True, days_ago=1, collected=False)
+    with session_scope() as db:
+        [lit] = preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)["trinkets"]
+    past_trip("engram", success=True, days_ago=1)
+    with session_scope() as db:
+        [dim] = preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)["trinkets"]
+    assert lit["active"] and not dim["active"]
+
+    # An inactive trinket gets no report line
+    lantern.when = {"alone": False}
+    expedition = send_team("dungeon", "crow")
+    assert not any("Ghostlight" in line for line in expedition.report)
+
+
+def success_parts_for(db, companion_ids):
+    return [(p["kind"], p["amount"])
+            for p in preview_breakdown(db, slot_of("dungeon"), companion_ids, NOW)]
+
+
+def test_honorary_specialists_and_friendship_bracelets_raise_the_odds():
+    own("ghostlight-lantern")
+    show("engram", "ghostlight-lantern")
+    lantern = trinket_by_id("ghostlight-lantern")
+    lantern.ability = AbilityDef(name="x", description="x", effect={"honorary_specialist": True})
+    with session_scope() as db:
+        # Engram's specialty is lost sectors - the trinket makes it one for the dungeon
+        assert dict(success_parts_for(db, ["engram"]))["specialty"] == 0.10
+    show("crow", "ghostlight-lantern")
+    with session_scope() as db:
+        assert dict(success_parts_for(db, ["crow"]))["specialty"] == 0.10  # already one
+
+    honorary = lantern.ability
+    lantern.ability = AbilityDef(name="x", description="x", effect={"friendship_bracelet": True})
+    with session_scope() as db:
+        # Strangers count as Squadmates, Squadmates as Friends
+        assert dict(success_parts_for(db, ["crow", "engram"]))["friends"] == 0.02
+    for _ in range(3):
+        past_trip("crow", "engram")
+    with session_scope() as db:
+        assert dict(success_parts_for(db, ["crow", "engram"]))["friends"] == 0.04
+        [pair] = preview_friends(db, ["crow", "engram"], NOW)
+    assert pair["tier"] == "Squadmates"  # the real tier, for lines and celebrations
+
+    lantern.ability = honorary
+    expedition = send_team("dungeon", "engram")
+    assert "Engram" in expedition.report[1]  # the specialist line
+
+
+class FirstRoll(random.Random):
+    # random() gives `first` once, then behaves normally
+    def __init__(self, first):
+        super().__init__(1)
+        self.first = first
+
+    def random(self):
+        value, self.first = (self.first, None) if self.first is not None else (
+            super().random(), None)
+        return value
+
+
+def test_salvage_new_stock_and_rarity_floors_shape_the_loot():
+    keep_only(*ORIGINAL_THREE)
+    lost_sector = next(o for o in offers() if o.type.kind == "lost_sector")
+    lost_sector.type.rewards.loot.chance = 1
+    team = [companion("crow")]
+    with session_scope() as db:
+        # A wipe usually keeps 30% of the drop chance; salvage keeps more
+        assert roll_loot(db, FirstRoll(0.4), lost_sector, team, False) is None
+        assert roll_loot(db, FirstRoll(0.4), lost_sector, team, False,
+                         Boosts(salvage=0.5)) is not None
+
+    rng = random.Random(3)
+    # No uncommon trinkets exist, so an uncommon floor lifts every lost sector drop to rare
+    drops = {trinkets.roll(rng, kind="lost_sector", content_id="ls-perdition",
+                           floor="uncommon").id for _ in range(50)}
+    assert drops == {"ghostlight-lantern"}
+
+    lantern = trinket_by_id("ghostlight-lantern")
+    twin = copy.copy(lantern)
+    twin.id = "ghostlight-twin"
+    trinkets._trinkets.append(twin)
+    rolls = [trinkets.roll(rng, kind="lost_sector", content_id="ls-perdition", floor="rare",
+                           owned=owned).id
+             for owned in [None] * 40 + [{"ghostlight-lantern"}] * 40]
+    assert set(rolls[:40]) == {"ghostlight-lantern", "ghostlight-twin"}
+    assert set(rolls[40:]) == {"ghostlight-twin"}  # never the one you have
+
+
+def test_comms_relay_makes_each_run_count_for_more():
+    own("ghostlight-lantern")
+    show("crow", "ghostlight-lantern")
+    trinket_by_id("ghostlight-lantern").ability = AbilityDef(
+        name="x", description="x", effect={"comms_relay": 2})
+    expedition = send_team("lost_sector", "crow")
+    assert expedition.speedup == 2
+    run = [expedition.sent_at + timedelta(minutes=10)]
+    back, counted = returns_at(expedition, run)
+    assert (expedition.base_returns_at - back, counted) == (timedelta(minutes=40), 1)
+    # max_speedup still caps it: half of the 2-hour trip
+    runs = run * 3
+    assert expedition.base_returns_at - returns_at(expedition, runs)[0] == timedelta(hours=1)
+    expedition.speedup = None
+    assert expedition.base_returns_at - returns_at(expedition, run)[0] == timedelta(minutes=20)
+
+
+def test_an_echo_repeats_the_strongest_other_trinket():
+    horn, shard = carried(success=0.08), carried("engram", faster=0.2)
+    rare = carried(success=0.03, rarity="rare")
+    glyph = carried("chicken", echo=True)
+    boosts = combine([rare, horn, shard, glyph])
+    # The rarest, closest to the top of its range: the +8% exotic, counted twice
+    assert boosts.success == pytest.approx(0.19)
+    assert boosts.echo == ("chicken", glyph.trinket.id, horn.trinket.id)
+    loot = carried(loot_chance=1.3)
+    assert combine([loot, glyph]).loot_chance == pytest.approx(1.69)
+    # Nothing it can repeat: on its own, or with only best-one-counts effects
+    assert combine([glyph]).echo is None
+    assert combine([glyph, carried(salvage=1.0)]).echo is None
+
+
+def test_an_echo_on_the_send_screen_and_in_the_report():
+    own("ghostlight-lantern")
+    own("paracausal-shard")
+    show("crow", "ghostlight-lantern")
+    trinket_by_id("ghostlight-lantern").ability = AbilityDef(
+        name="Echo", description="x", effect={"echo": True})
+    with session_scope() as db:
+        [alone] = preview_trinkets(db, slot_of("dungeon"), ["crow"], NOW)["trinkets"]
+    assert not alone["active"] and alone["ability"]["condition"] == "With another trinket"
+
+    show("engram", "paracausal-shard")
+    with session_scope() as db:
+        view = preview_trinkets(db, slot_of("dungeon"), ["crow", "engram"], NOW)
+    echo = next(t for t in view["trinkets"] if t["trinket_id"] == "ghostlight-lantern")
+    assert echo["active"] and echo["value_label"] == "Echoes Paracausal Shard"
+    assert view["hours"] == pytest.approx(12 * 0.75 * 0.75, abs=0.01)  # the shard, twice
+    expedition = send_team("dungeon", "crow", "engram")
+    assert any("Ghostlight Lantern" in line and "Paracausal Shard" in line
+               for line in expedition.report)
+
+
+def test_rewind_gives_a_failed_roll_a_second_try(monkeypatch):
+    own("ghostlight-lantern")
+    show("crow", "ghostlight-lantern")
+    lantern = trinket_by_id("ghostlight-lantern")
+    with session_scope() as db:
+        plain = dict(success_parts_for(db, ["crow"]))
+    lantern.ability = AbilityDef(name="Rewind", description="x", effect={"second_chance": 0.4})
+    with session_scope() as db:
+        parts = dict(success_parts_for(db, ["crow"]))
+        p = sum(plain.values()) - plain.get("trinkets", 0)  # without the lantern's old +3%
+        assert parts["rewind"] == pytest.approx((1 - p) * p * 0.4, abs=1e-4)
+        assert preview(db, slot_of("dungeon"), ["crow"], NOW) == pytest.approx(
+            p + parts["rewind"], abs=1e-4)
+    # The cap holds: nothing to add once the odds are at it
+    rules = get_expedition_rules()
+    assert dict(success_parts(rules.type_for("dungeon"), [companion("crow")], [bond_at(10)],
+                              boosts=Boosts(success=1, second_chance=0.4))).get("rewind") is None
+
+    # A roll that misses the first chance but lands in the rewind slice is a clear, and
+    # the report says the rewind did it
+    first = p + parts["rewind"] / 2
+    monkeypatch.setattr("lightlings.core.expeditions.random.Random",
+                        lambda seed=None: FirstRoll(first))
+    expedition = send_team("dungeon", "crow")
+    assert expedition.success
+    assert any("Ghostlight Lantern" in line and ("over" in line or "flipped" in line
+               or "backwards" in line) for line in expedition.report)
 
 
 def test_friendship_counts_shared_trips_and_raises_the_odds():

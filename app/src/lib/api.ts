@@ -219,12 +219,27 @@ export type Trinket = {
 export type TrinketAbility = {
   name: string;
   description: string;
-  effect: 'success' | 'loot_chance' | 'rarity_boost' | 'faster';
-  value: number;
-  // Ready to show: "+3%", "×1.2", "-25%"
+  effect:
+    | 'success'
+    | 'loot_chance'
+    | 'rarity_boost'
+    | 'faster'
+    | 'salvage'
+    | 'comms_relay'
+    | 'new_stock'
+    | 'honorary_specialist'
+    | 'friendship_bracelet'
+    | 'rarity_floor'
+    | 'second_chance'
+    | 'echo';
+  // A number, true for the on/off effects, a rarity id for rarity_floor
+  value: number | boolean | string;
+  // Ready to show: "+3%", "×1.2", "-25%", "No repeats", "up to +8%"
   value_label: string;
   // Expedition kinds it works on; empty = every one
   kinds: string[];
+  // When it works ("Fri–Mon", "Alone", "+2% per teammate"); null = always
+  condition: string | null;
 };
 
 export type CarriedTrinket = {
@@ -235,6 +250,10 @@ export type CarriedTrinket = {
   rarity_name: string;
   color: string;
   ability: TrinketAbility;
+  // Its conditions hold for this fireteam; an inactive one adds nothing
+  active: boolean;
+  // What it adds on this trip
+  value_label: string;
 };
 
 // Spot -> the trinket shown there (null = empty). "left" unlocks with prestige.
@@ -564,7 +583,8 @@ export type ExpeditionsResponse = {
 // chance is null when this fireteam can't go - problem says why. friends: each
 // pair on the fireteam (their bonus is already in chance).
 export type ChancePart = {
-  kind: 'base' | 'fireteam' | 'specialty' | 'friends' | 'trinkets' | 'cap';
+  // rewind: a rewind trinket's second try at the odds (after the cap)
+  kind: 'base' | 'fireteam' | 'specialty' | 'friends' | 'trinkets' | 'cap' | 'rewind';
   // Negative for "cap" (the total was over the cap)
   amount: number;
   // fireteam only: the team's average best Bond level, which scaled it

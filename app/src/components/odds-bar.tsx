@@ -15,6 +15,7 @@ const PART_COLORS: Record<ChancePart['kind'], string> = {
   friends: Colors.bond,
   trinkets: Colors.accent,
   cap: Colors.textMuted,
+  rewind: Colors.accent,
 };
 const PART_NAMES: Record<ChancePart['kind'], string> = {
   base: 'base',
@@ -23,6 +24,7 @@ const PART_NAMES: Record<ChancePart['kind'], string> = {
   friends: 'friends',
   trinkets: 'trinkets',
   cap: 'cap',
+  rewind: 'rewind',
 };
 
 export function OddsBar({
@@ -35,7 +37,7 @@ export function OddsBar({
   trinketColor: string;
 }) {
   const color = (kind: ChancePart['kind']) =>
-    kind === 'trinkets' ? trinketColor : PART_COLORS[kind];
+    kind === 'trinkets' || kind === 'rewind' ? trinketColor : PART_COLORS[kind];
   const gains = parts.filter((p) => p.amount > 0);
   const total = gains.reduce((sum, p) => sum + p.amount, 0);
   const scale = total > 0 ? Math.min(1, chance / total) : 0;

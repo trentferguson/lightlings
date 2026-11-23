@@ -132,13 +132,27 @@ export default function ExpeditionsScreen() {
 
       {/* Weekly, so it only needs to be seen, not big - its detail is on the send sheet */}
       {board?.raid && (
-        <RaidStrip
-          raid={board.raid}
-          now={now}
-          onPress={() =>
-            router.push({ pathname: '/expedition', params: { slot: String(RAID_SLOT) } })
-          }
-        />
+        <>
+          <SectionHeader
+            plain
+            title="Weekly Raid"
+            right={
+              board.raid.status !== 'locked' &&
+              board.raid.offer && (
+                <ThemedText type="small" themeColor="textMuted">
+                  Resets in {timeUntil(board.raid.week_end, now)}
+                </ThemedText>
+              )
+            }
+          />
+          <RaidStrip
+            raid={board.raid}
+            now={now}
+            onPress={() =>
+              router.push({ pathname: '/expedition', params: { slot: String(RAID_SLOT) } })
+            }
+          />
+        </>
       )}
 
       {out.length > 0 && (
@@ -161,7 +175,7 @@ export default function ExpeditionsScreen() {
         <>
           <SectionHeader
             plain
-            title="Today's board"
+            title="Today's Board"
             right={
               <ThemedText type="small" themeColor="textMuted">
                 New in {timeUntil(board.day_end, now)}

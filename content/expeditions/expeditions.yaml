@@ -245,12 +245,14 @@ friendship:
 
 # The report: one `start` line, a `specialty` line if anyone's specialty matched (or
 # `alone` if one companion went by itself), a `trinket` line if someone brought a
-# displayed trinket whose ability worked, a friendship line if a pair on it is at least
-# Squadmates, then `success` or `failure`, then a `found` line if they brought a
-# trinket home.
+# displayed trinket whose ability worked, an `echo` line if an echo trinket repeated
+# another one, a friendship line if a pair on it is at least Squadmates, a `rewind` line
+# if a rewind trinket turned a wipe into a clear, then `success` or `failure`, then a
+# `found` line if they brought a trinket home.
 # Placeholders: {fireteam} (e.g. "Crow and Engram"), {activity}, and {companion} in
-# specialty lines (the one whose specialty matched), trinket lines (who brought it, plus
-# {trinket}, its name) and found lines (the finder).
+# specialty lines (the one whose specialty matched), trinket, echo and rewind lines (who
+# carried it, plus {trinket}, its name - in echo lines the one repeated, with {echo} the
+# echo trinket) and found lines (the finder).
 report:
   start:
     - "{fireteam} set off for {activity}."
@@ -267,6 +269,13 @@ report:
     - "{companion} brought the {trinket} along. It came in handy."
     - "{companion} kept the {trinket} close the whole way."
     - "The {trinket} did its thing. {companion} insists it was all them."
+  echo:
+    - "{companion}'s {echo} heard the {trinket} and said it back, louder."
+    - "The {trinket} worked. Then the {echo} made it work again."
+  rewind:
+    - "It went wrong. Then {companion} turned the {trinket} over, and it went right."
+    - "They wiped. {companion} flipped the {trinket}. Nobody remembers the first try."
+    - "The {trinket} ran backwards for a minute. The second attempt went better."
   success:
     - "They made it out with time to spare!"
     - "Clean clear. They're very proud of themselves."

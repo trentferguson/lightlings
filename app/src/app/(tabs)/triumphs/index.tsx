@@ -2,7 +2,7 @@
 // with room for more of "your legend" below - personal records (coming later) and a
 // peek at your Collections shelf. A seal opens its own page (seal/[id].tsx).
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ProgressBar } from '@/components/progress-bar';
 import { ThemedText } from '@/components/themed-text';
@@ -24,7 +24,6 @@ async function fetchData(): Promise<Data> {
   return { triumphs, collection };
 }
 
-const SEAL_CARD_WIDTH = 132;
 const PEEK = 4;
 
 export default function TriumphsScreen() {
@@ -35,17 +34,7 @@ export default function TriumphsScreen() {
 
   return (
     <Screen refreshing={data.refreshing} onRefresh={data.reload}>
-      <ScreenTitle
-        title="Triumphs"
-        right={
-          triumphs && (
-            <Tag
-              label={`${sealsDone}/${triumphs.seals.length} seals`}
-              color={Colors.accent}
-            />
-          )
-        }
-      />
+      <ScreenTitle title="Triumphs" />
 
       {data.loading && <ActivityIndicator color={Colors.textSecondary} />}
       {data.error && (
@@ -56,7 +45,17 @@ export default function TriumphsScreen() {
 
       {triumphs && (
         <>
-          <SectionHeader title="Seals" />
+          <SectionHeader
+            plain
+            title="Seals"
+            right={
+              triumphs.seals.length > 0 && (
+                <ThemedText type="small" themeColor="textMuted">
+                  {sealsDone} of {triumphs.seals.length} earned
+                </ThemedText>
+              )
+            }
+          />
           {triumphs.seals.length === 0 ? (
             <Card>
               <ThemedText type="small" themeColor="textSecondary">
@@ -64,33 +63,25 @@ export default function TriumphsScreen() {
               </ThemedText>
             </Card>
           ) : (
-            // Bleeds to the screen edges so cards scroll in from the side
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.sealRow}
-              contentContainerStyle={styles.sealRowContent}>
-              {triumphs.seals.map((seal) => (
-                <SealCard
+            <Card style={styles.sealList}>
+              {triumphs.seals.map((seal, i) => (
+                <SealRow
                   key={seal.id}
                   seal={seal}
+                  first={i === 0}
                   wearing={triumphs.title?.seal_id === seal.id}
                   onPress={() =>
                     router.push({ pathname: '/triumphs/seal/[id]', params: { id: seal.id } })
                   }
                 />
               ))}
-            </ScrollView>
+            </Card>
           )}
         </>
       )}
 
+      <SectionHeader plain title="Personal records" right={<Tag label="Later" />} />
       <Card style={styles.later}>
-        <SectionHeader
-          title="Personal records"
-          color={Colors.arc}
-          right={<Tag label="Later" />}
-        />
         <ThemedText type="small" themeColor="textSecondary">
           Your fastest clears, and XP for beating them, are coming next.
         </ThemedText>
@@ -101,37 +92,42 @@ export default function TriumphsScreen() {
           onPress={() => router.push('/trinkets')}
           accessibilityRole="button"
           accessibilityLabel={`Collections, ${collection.found} of ${collection.total} found`}
-          style={({ pressed }) => pressed && styles.pressed}>
-          <Card style={styles.collection}>
-            <SectionHeader
-              title="Collections"
-              color="#F2C44D"
-              right={
-                <ThemedText type="small" themeColor="textSecondary">
-                  <ThemedText type="pixel" themeColor="text">
-                    {collection.found}/{collection.total}
-                  </ThemedText>{' '}
-                  found ›
-                </ThemedText>
-              }
-            />
-            <View>
-              <View style={styles.peek}>
-                {collection.trinkets.slice(0, PEEK).map((t) => (
-                  <TrinketSprite key={t.id} trinket={t} scale={3} silhouette={!t.found} />
-                ))}
-              </View>
-              <View style={styles.plankTop} />
-              <View style={styles.plankFace} />
+          style={({ pressed }) => [styles.collection, pressed && styles.pressed]}>
+          <SectionHeader
+            plain
+            title="Collections"
+            right={
+              <ThemedText type="small" themeColor="textMuted">
+                {collection.found} of {collection.total} found ›
+              </ThemedText>
+            }
+          />
+          <View>
+            <View style={styles.peek}>
+              {collection.trinkets.slice(0, PEEK).map((t) => (
+                <TrinketSprite key={t.id} trinket={t} scale={3} silhouette={!t.found} />
+              ))}
             </View>
-          </Card>
+            <View style={styles.plankTop} />
+            <View style={styles.plankFace} />
+          </View>
         </Pressable>
       )}
     </Screen>
   );
 }
 
-function SealCard({ seal, wearing, onPress }: { seal: Seal; wearing: boolean; onPress: () => void }) {
+function SealRow({
+  seal,
+  first,
+  wearing,
+  onPress,
+}: {
+  seal: Seal;
+  first: boolean;
+  wearing: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       onPress={onPress}
@@ -139,58 +135,60 @@ function SealCard({ seal, wearing, onPress }: { seal: Seal; wearing: boolean; on
       accessibilityLabel={`${seal.name}, ${seal.completed} of ${seal.total} objectives${
         seal.complete ? ', complete' : ''
       }${wearing ? ', wearing its title' : ''}`}
-      style={({ pressed }) => pressed && styles.pressed}>
-      <Card
-        style={[
-          styles.sealCard,
-          seal.complete && {
-            borderColor: `${seal.color}88`,
-            experimental_backgroundImage: `linear-gradient(180deg, ${seal.color}1F 0%, ${Colors.backgroundElement} 100%)`,
-          },
-        ]}>
-        <SealEmblem icon={seal.icon} color={seal.color} size={56} dim={!seal.complete} />
-        <ThemedText type="heading" numberOfLines={1} style={styles.center}>
+      style={({ pressed }) => [styles.sealRow, pressed && styles.pressed]}>
+      {!first && <View style={styles.divider} />}
+      <SealEmblem icon={seal.icon} color={seal.color} size={44} dim={!seal.complete} />
+      <View style={styles.sealBody}>
+        <ThemedText type="heading" numberOfLines={1}>
           {seal.name}
         </ThemedText>
-        {/* One fixed-height line either way, so finished and unfinished cards
-            stay the same size */}
+        {/* Same height either way, so finished and unfinished rows line up */}
         <View style={styles.sealFooter}>
           {seal.complete ? (
             <ThemedText type="label" style={{ color: seal.color }}>
               {wearing ? 'Wearing' : 'Title earned'}
             </ThemedText>
           ) : (
-            <View style={styles.sealProgress}>
+            <>
               <View style={styles.grow}>
                 <ProgressBar value={seal.completed / seal.total} height={5} color={seal.color} />
               </View>
               <ThemedText type="pixel" themeColor="text" style={styles.smallPixel}>
                 {seal.completed}/{seal.total}
               </ThemedText>
-            </View>
+            </>
           )}
         </View>
-      </Card>
+      </View>
+      <ThemedText type="heading" themeColor="textMuted">
+        ›
+      </ThemedText>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  sealRow: { marginHorizontal: -Spacing.three },
-  sealRowContent: { gap: Spacing.three - 4, paddingHorizontal: Spacing.three, paddingVertical: 2 },
-  sealCard: {
-    width: SEAL_CARD_WIDTH,
+  sealList: { padding: 0, gap: 0 },
+  sealRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.two + 2,
+    gap: Spacing.three,
+    paddingVertical: Spacing.three - 4,
+    paddingHorizontal: Spacing.three,
   },
-  sealFooter: { alignSelf: 'stretch', height: 18, alignItems: 'center', justifyContent: 'center' },
-  sealProgress: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  divider: {
+    position: 'absolute',
+    top: 0,
+    left: Spacing.three,
+    right: Spacing.three,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.border,
+  },
+  sealBody: { flex: 1, gap: Spacing.one + 2, minWidth: 0 },
+  sealFooter: { height: 18, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   grow: { flex: 1 },
   smallPixel: { fontSize: 15, lineHeight: 18 },
-  center: { textAlign: 'center' },
-  later: { opacity: 0.6, gap: Spacing.two },
+  later: { opacity: 0.6 },
   collection: { gap: Spacing.three },
   peek: {
     height: 68,
