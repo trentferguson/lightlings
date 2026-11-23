@@ -303,13 +303,16 @@ class TrinketAbilityView(BaseModel):
     # An expedition bonus that works while someone on the fireteam displays it
     name: str
     description: str
-    # success | loot_chance | rarity_boost | faster (core/trinkets.py)
+    # EFFECT_KINDS in core/trinkets.py
     effect: str
-    value: float
-    # Ready to show: "+3%", "×1.2", "-25%"
+    # A number, true for the on/off effects, a rarity for rarity_floor
+    value: float | bool | str
+    # Ready to show: "+3%", "×1.2", "-25%", "No repeats", "up to +8%"
     value_label: str
     # Expedition kinds it works on; empty = every one
     kinds: list[str]
+    # When it works ("Fri–Mon", "Alone", "+2% per teammate"); None = always
+    condition: str | None = None
 
 
 class TrinketView(BaseModel):
@@ -335,6 +338,10 @@ class CarriedTrinketView(BaseModel):
     rarity_name: str
     color: str
     ability: TrinketAbilityView
+    # Its conditions hold for this fireteam; an inactive one adds nothing
+    active: bool = True
+    # What it adds on this trip
+    value_label: str
 
 
 class ExpeditionLootView(BaseModel):

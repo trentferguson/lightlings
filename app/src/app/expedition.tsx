@@ -169,7 +169,8 @@ export default function SendExpeditionScreen() {
 
   const color = offer ? kindColor(offer.kind) : Colors.arc;
   const trinketColor =
-    trinketsPicked.find((t) => t.ability.effect === 'success')?.color ?? Colors.accent;
+    trinketsPicked.find((t) => t.active && t.ability.effect === 'success')?.color ??
+    Colors.accent;
   // The odds bar shows from the start: just the base until someone's picked (or while
   // they can't go), so the empty track shows how much a fireteam could add
   const oddsParts: ChancePart[] =

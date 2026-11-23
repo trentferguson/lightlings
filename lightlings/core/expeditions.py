@@ -5,16 +5,17 @@ import random
 import string
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import combinations
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, field_validator, model_validator
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from .bond import BondInfo, get_bond_rules, max_bond_level, run_awards
+from .bond import BondInfo, get_bond_rules, max_bond_level, player_zone, run_awards
 from .bounties import week_start
 from .catalog import get_content_dir
 from .companion_state import current_state
@@ -23,10 +24,14 @@ from .config import load_config
 from .db import Completion, Content, Expedition, Goal, utcnow
 from .progress import current_level
 from .trinkets import (
+    ABILITY_EFFECTS,
+    ECHOABLE,
     Trinket,
+    TripContext,
     ability_view,
     display_for,
     found_trinkets,
+    get_rarities,
     rarity_view,
     top_rarity,
     trinket_by_id,
@@ -136,6 +141,10 @@ REPORT_PLACEHOLDERS: dict[str, set[str]] = {
     "failure": {"fireteam", "activity"},
     "found": {"fireteam", "activity", "companion"},
     "trinket": {"fireteam", "activity", "companion", "trinket"},
+    # A rewind trinket turned a wipe into a clear: {companion} carried {trinket}
+    "rewind": {"fireteam", "activity", "companion", "trinket"},
+    # An echo trinket ({echo}, carried by {companion}) repeated {trinket}
+    "echo": {"fireteam", "activity", "companion", "trinket", "echo"},
 }
 
 
@@ -161,6 +170,8 @@ class ReportDef(BaseModel):
     failure: list[str]
     found: list[str] = []
     trinket: list[str] = []
+    rewind: list[str] = []
+    echo: list[str] = []
 
     @model_validator(mode="after")
     def _placeholders(self) -> ReportDef:
@@ -545,6 +556,30 @@ def has_specialty(companion: Companion, expedition_type: TypeDef) -> bool:
     return bool(set(companion.specialty) & set(expedition_type.categories))
 
 
+def counts_as_specialist(
+    companion: Companion, expedition_type: TypeDef, boosts: Boosts | None = None
+) -> bool:
+    # Its own specialty, or an honorary_specialist trinket it carries
+    return has_specialty(companion, expedition_type) or (
+        boosts is not None and companion.id in boosts.honorary
+    )
+
+
+def _with_bracelets(friends: list[Friends], bracelets: frozenset[str]) -> list[Friends]:
+    # friendship_bracelet: pairs that include the carrier count one tier higher (strangers
+    # as the first tier). Only for the odds - lines and celebrations use the real tier.
+    tiers = _rules.friendship.tiers if _rules else []
+    if not bracelets or not tiers:
+        return friends
+    out = []
+    for f in friends:
+        if bracelets & set(f.pair):
+            i = tiers.index(f.tier) + 1 if f.tier else 0
+            f = Friends(f.pair, f.trips, tiers[min(i, len(tiers) - 1)])
+        out.append(f)
+    return out
+
+
 def success_parts(
     expedition_type: TypeDef, team: list[Companion], team_bonds: list[BondInfo],
     friends: list[Friends] | None = None, boosts: Boosts | None = None,
@@ -556,18 +591,24 @@ def success_parts(
     curve = expedition_type.fireteam_bonus
     # Average weight, so the order you pick in never matters
     weight = sum(bond_weight(b) for b in team_bonds) / len(team_bonds)
-    specialists = sum(has_specialty(c, expedition_type) for c in team)
+    specialists = sum(counts_as_specialist(c, expedition_type, boosts) for c in team)
+    friends = _with_bracelets(friends or [], boosts.bracelets if boosts else frozenset())
     parts = [
         ("base", expedition_type.base_success),
         ("fireteam", curve[min(len(team), len(curve)) - 1] * weight),
         ("specialty", s.specialty * min(specialists, s.max_specialists)),
-        ("friends", sum(f.tier.success for f in counted_friends(friends or []))),
+        ("friends", sum(f.tier.success for f in counted_friends(friends))),
         ("trinkets", boosts.success if boosts else 0),
     ]
     cap = expedition_type.cap if expedition_type.cap is not None else s.cap
     total = sum(amount for _kind, amount in parts)
     if total > cap:
         parts.append(("cap", cap - total))
+        total = cap
+    if boosts and boosts.second_chance:
+        # Rewind: a failed roll (1 - p) gets a second try at p x second_chance. Still one
+        # chance, rolled once at send; the cap holds.
+        parts.append(("rewind", min((1 - total) * total * boosts.second_chance, cap - total)))
     return [(kind, round(amount, 4)) for kind, amount in parts if kind == "base" or amount]
 
 
@@ -609,6 +650,14 @@ def success_chance(
 class Carried:
     companion: Companion
     trinket: Trinket
+    # Its conditions hold on this trip; inactive ones are only shown (dimmed)
+    active: bool = True
+    # The value on this trip (grown, if it stacks)
+    amount: Any = None
+
+    @property
+    def value(self) -> Any:
+        return self.trinket.ability.value if self.amount is None else self.amount
 
 
 @dataclass(frozen=True)
@@ -618,42 +667,162 @@ class Boosts:
     rarity_boost: float = 0
     # Share of the trip left after `faster` abilities
     time: float = 1
+    # A wipe's drop-chance multiplier (salvage); None = loot.failure_chance
+    salvage: float | None = None
+    rarity_floor: str | None = None
+    new_stock: bool = False
+    # Companions who count as specialists / whose pairs count a tier higher
+    honorary: frozenset[str] = frozenset()
+    bracelets: frozenset[str] = frozenset()
+    # Multiplies run_speedup_minutes (comms_relay)
+    speedup: float = 1
+    # Rewind: a failed roll's second try, as a share of the odds; who carries it and what
+    second_chance: float = 0
+    rewind_by: tuple[str, str] | None = None
+    # Echo: (carrier, echo trinket, the trinket it repeated)
+    echo: tuple[str, str, str] | None = None
+
+
+def last_collected_wiped(db: Session, now: datetime) -> bool:
+    last = (db.query(Expedition.success)
+            .filter(Expedition.collected_at.isnot(None), Expedition.collected_at <= now)
+            .order_by(Expedition.collected_at.desc(), Expedition.id.desc())
+            .first())
+    return last is not None and not last[0]
 
 
 def carried_trinkets(
     db: Session, expedition_type: TypeDef, team: list[Companion], team_bonds: list[BondInfo],
+    friends: list[Friends] | None = None, now: datetime | None = None,
 ) -> list[Carried]:
+    # Every ability-bearing trinket the fireteam displays, active or not (the send
+    # screen shows the inactive ones dimmed, with what they're waiting for)
+    now = now or utcnow()
     owned = set(found_trinkets(db))
-    carried: list[Carried] = []
+    wiped = last_collected_wiped(db, now)
+    local = now.replace(tzinfo=UTC).astimezone(player_zone())
+    befriended = {c for f in friends or [] if f.tier for c in f.pair}
+    carried: dict[str, Carried] = {}
     for companion, bond in zip(team, team_bonds, strict=True):
+        ctx = TripContext(
+            team_size=len(team),
+            specialist=has_specialty(companion, expedition_type),
+            with_friend=companion.id in befriended,
+            carrier_bond=bond.best_level,
+            after_wipe=wiped,
+            local_time=local,
+        )
         for trinket_id in display_for(companion.id, bond, owned).values():
             trinket = trinket_by_id(trinket_id) if trinket_id else None
-            if (
-                trinket is not None and trinket.ability is not None
-                and trinket.ability.applies(expedition_type.kind)
-                # Two companions can show the same trinket; it only works once
-                and all(c.trinket.id != trinket.id for c in carried)
-            ):
-                carried.append(Carried(companion, trinket))
-    return carried
+            if trinket is None or trinket.ability is None:
+                continue
+            ability = trinket.ability
+            if not ability.applies(expedition_type.kind):
+                continue
+            active = ability.applies(expedition_type.kind, ctx)
+            mine = Carried(companion, trinket, active, ability.amount(ctx) if active else None)
+            # Two companions can show the same trinket; it only works once, for
+            # whoever it works best for
+            other = carried.get(trinket.id)
+            if other is None or (mine.active, _rank(mine)) > (other.active, _rank(other)):
+                carried[trinket.id] = mine
+    return list(carried.values())
+
+
+def _rank(c: Carried) -> float:
+    return c.value if isinstance(c.value, int | float) and not isinstance(c.value, bool) else 0
+
+
+def _echo_target(carried: list[Carried]) -> Carried | None:
+    # The strongest other trinket an echo can repeat: the rarest, then the one closest to
+    # the top of its rarity's range (so +8% beats +6%, and a loot x1.35 beats x1.25)
+    tiers = list(get_rarities())
+
+    def strength(c: Carried) -> tuple[int, float]:
+        ranges = ABILITY_EFFECTS.get(c.trinket.ability.effect_kind, {})
+        high = ranges.get(c.trinket.rarity, (0, 1))[1]
+        kind = c.trinket.ability.effect_kind
+        share = (c.value - 1) / (high - 1) if kind == "loot_chance" and high > 1 else (
+            c.value / high if high else 0)
+        rank = tiers.index(c.trinket.rarity) if c.trinket.rarity in tiers else 0
+        return rank, share
+
+    pool = [c for c in carried
+            if c.active and c.trinket.ability.effect_kind in ECHOABLE]
+    return max(pool, key=strength, default=None)
 
 
 def combine(carried: list[Carried]) -> Boosts:
     # Success and rarity add up; drop chance and trip length multiply, so several
-    # `faster` trinkets can never make a trip instant
+    # `faster` trinkets can never make a trip instant. Of the rest, the best one counts.
+    # An echo repeats the strongest other trinket, so that one is counted twice.
     success, loot_chance, rarity_boost, time = 0.0, 1.0, 0.0, 1.0
-    for c in carried:
-        ability = c.trinket.ability
-        if ability.effect_kind == "success":
-            success += ability.value
-        elif ability.effect_kind == "loot_chance":
-            loot_chance *= ability.value
-        elif ability.effect_kind == "rarity_boost":
-            rarity_boost += ability.value
-        elif ability.effect_kind == "faster":
-            time *= 1 - ability.value
+    salvage, floor, new_stock, speedup = None, None, False, 1.0
+    second_chance, rewind_by, echo = 0.0, None, None
+    honorary, bracelets = set(), set()
+    tiers = list(get_rarities())
+    echoer = next((c for c in carried
+                   if c.active and c.trinket.ability.effect_kind == "echo"), None)
+    target = _echo_target(carried) if echoer else None
+    if echoer and target:
+        echo = (echoer.companion.id, echoer.trinket.id, target.trinket.id)
+    for c in carried + ([target] if target else []):
+        if not c.active:
+            continue
+        kind, value = c.trinket.ability.effect_kind, c.value
+        if kind == "success":
+            success += value
+        elif kind == "loot_chance":
+            loot_chance *= value
+        elif kind == "rarity_boost":
+            rarity_boost += value
+        elif kind == "faster":
+            time *= 1 - value
+        elif kind == "second_chance" and value > second_chance:
+            second_chance, rewind_by = value, (c.companion.id, c.trinket.id)
+        elif kind == "salvage":
+            salvage = max(salvage or 0, value)
+        elif kind == "comms_relay":
+            speedup = max(speedup, value)
+        elif kind == "new_stock":
+            new_stock = True
+        elif kind == "honorary_specialist":
+            honorary.add(c.companion.id)
+        elif kind == "friendship_bracelet":
+            bracelets.add(c.companion.id)
+        elif kind == "rarity_floor" and value in tiers and (
+            floor is None or tiers.index(value) > tiers.index(floor)
+        ):
+            floor = value
     return Boosts(round(success, 4), round(loot_chance, 4), round(rarity_boost, 4),
-                  round(time, 4))
+                  round(time, 4), salvage, floor, new_stock, frozenset(honorary),
+                  frozenset(bracelets), speedup, second_chance, rewind_by, echo)
+
+
+@dataclass(frozen=True)
+class Trip:
+    # What a fireteam brings, as of sending: friendships, trinkets and what they add
+    friends: list[Friends]
+    carried: list[Carried]
+    boosts: Boosts
+
+
+def trip_for(
+    db: Session, expedition_type: TypeDef, team: list[Companion], team_bonds: list[BondInfo],
+    now: datetime, trips: Counter[Pair] | None = None,
+) -> Trip:
+    trips = shared_trips(db, now) if trips is None else trips
+    friends = team_friends([c.id for c in team], trips)
+    carried = carried_trinkets(db, expedition_type, team, team_bonds, friends, now)
+    boosts = combine(carried)
+    # An echo with nothing to repeat does nothing - show it dimmed, like a condition
+    # that doesn't hold
+    carried = [
+        Carried(c.companion, c.trinket, False)
+        if c.active and c.trinket.ability.effect_kind == "echo" and boosts.echo is None else c
+        for c in carried
+    ]
+    return Trip(friends, carried, boosts)
 
 
 def trip_hours(expedition_type: TypeDef, boosts: Boosts) -> float:
@@ -666,14 +835,21 @@ def loot_chance(expedition_type: TypeDef, boosts: Boosts) -> float:
     return min(1.0, loot_def.chance * boosts.loot_chance) if loot_def else 0.0
 
 
-def carried_view(c: Carried) -> dict:
+def carried_view(c: Carried, boosts: Boosts | None = None) -> dict:
     t = c.trinket
+    # What it adds on this trip ("+6%" for a stacking one with three teammates)
+    label = t.ability.label_for(c.value) if c.active else t.ability.value_label()
+    if c.active and boosts and boosts.echo and boosts.echo[1] == t.id:
+        echoed = trinket_by_id(boosts.echo[2])
+        label = f"Echoes {echoed.name}" if echoed else label
     return {
         "companion_id": c.companion.id,
         "trinket_id": t.id,
         "name": t.name,
         **rarity_view(t.rarity),
         "ability": ability_view(t.ability),
+        "active": c.active,
+        "value_label": label,
     }
 
 
@@ -688,13 +864,13 @@ def write_report(
     rng: random.Random, expedition_type: TypeDef, activity: str,
     team: list[Companion], success: bool, friends: list[Friends] | None = None,
     carried: list[Carried] | None = None, trinket_rng: random.Random | None = None,
-    raid: dict | None = None,
+    raid: dict | None = None, boosts: Boosts | None = None, rewound: bool = False,
 ) -> list[str]:
     report = _rules.report
     values = {"fireteam": _fireteam_name(team), "activity": activity}
     # A raid's sprites already say who went, and its encounters carry the ending
     lines = [] if raid is not None else [rng.choice(report.start).format(**values)]
-    specialists = [c for c in team if has_specialty(c, expedition_type)]
+    specialists = [c for c in team if counts_as_specialist(c, expedition_type, boosts)]
     if specialists and report.specialty:
         star = rng.choice(specialists)
         lines.append(
@@ -702,6 +878,8 @@ def write_report(
         )
     elif len(team) == 1 and report.alone:
         lines.append(rng.choice(report.alone).format(**values))
+    # Only trinkets that did something get a line
+    carried = [c for c in carried or [] if c.active]
     if carried and report.trinket:
         # Own random stream, so carrying a trinket doesn't reshuffle the rest of the report
         trinket_rng = trinket_rng or rng
@@ -709,9 +887,27 @@ def write_report(
         lines.append(trinket_rng.choice(report.trinket).format(
             **values, companion=display_name(pick.companion), trinket=pick.trinket.name,
         ))
+    by_id = {c.id: c for c in team}
+    # Own random stream (like the trinket line), so these never reshuffle the rest
+    extra_rng = random.Random(f"{activity}#{','.join(by_id)}#extra")
+    if boosts and boosts.echo and report.echo:
+        carrier, echo_id, echoed_id = boosts.echo
+        echo, echoed = trinket_by_id(echo_id), trinket_by_id(echoed_id)
+        if echo and echoed and carrier in by_id:
+            lines.append(extra_rng.choice(report.echo).format(
+                **values, companion=display_name(by_id[carrier]), echo=echo.name,
+                trinket=echoed.name,
+            ))
     friend_line = _friend_line(rng, team, friends or [], values)
     if friend_line:
         lines.append(friend_line)
+    if rewound and boosts and boosts.rewind_by and report.rewind:
+        carrier, trinket_id = boosts.rewind_by
+        trinket = trinket_by_id(trinket_id)
+        if trinket and carrier in by_id:
+            lines.append(extra_rng.choice(report.rewind).format(
+                **values, companion=display_name(by_id[carrier]), trinket=trinket.name,
+            ))
     if raid is None:
         lines.append(rng.choice(report.success if success else report.failure).format(**values))
     return lines
@@ -845,7 +1041,8 @@ def returns_at(expedition: Expedition, run_times: list[datetime]) -> tuple[datet
     rules = _rules
     runs = sum(1 for t in run_times if expedition.sent_at <= t < expedition.base_returns_at)
     duration = expedition.base_returns_at - expedition.sent_at
-    cut = min(timedelta(minutes=rules.run_speedup_minutes * runs), duration * rules.max_speedup)
+    per_run = rules.run_speedup_minutes * (expedition.speedup or 1)
+    cut = min(timedelta(minutes=per_run * runs), duration * rules.max_speedup)
     return expedition.base_returns_at - cut, runs
 
 
@@ -909,9 +1106,8 @@ def preview(db: Session, slot: int, companion_ids: list[str], now: datetime | No
     now = now or utcnow()
     offer = _find_offer(db, slot, day_start(now))
     team, team_bonds = _fireteam(db, offer, companion_ids, now)
-    friends = team_friends(companion_ids, shared_trips(db, now))
-    boosts = combine(carried_trinkets(db, offer.type, team, team_bonds))
-    return success_chance(offer.type, team, team_bonds, friends, boosts)
+    trip = trip_for(db, offer.type, team, team_bonds, now)
+    return success_chance(offer.type, team, team_bonds, trip.friends, trip.boosts)
 
 
 def preview_breakdown(
@@ -921,13 +1117,12 @@ def preview_breakdown(
     now = now or utcnow()
     offer = _find_offer(db, slot, day_start(now))
     team, team_bonds = _fireteam(db, offer, companion_ids, now)
-    friends = team_friends(companion_ids, shared_trips(db, now))
-    boosts = combine(carried_trinkets(db, offer.type, team, team_bonds))
+    trip = trip_for(db, offer.type, team, team_bonds, now)
     # The fireteam piece says whose Bond scaled it ("+25% fireteam (avg Bond 6)")
     avg_bond = round(sum(b.best_level for b in team_bonds) / len(team_bonds), 1)
     return [
         {"kind": kind, "amount": amount, **({"avg_bond": avg_bond} if kind == "fireteam" else {})}
-        for kind, amount in success_parts(offer.type, team, team_bonds, friends, boosts)
+        for kind, amount in success_parts(offer.type, team, team_bonds, trip.friends, trip.boosts)
     ]
 
 
@@ -937,12 +1132,11 @@ def preview_trinkets(
     now = now or utcnow()
     offer = _find_offer(db, slot, day_start(now))
     team, team_bonds = _fireteam(db, offer, companion_ids, now)
-    carried = carried_trinkets(db, offer.type, team, team_bonds)
-    boosts = combine(carried)
+    trip = trip_for(db, offer.type, team, team_bonds, now)
     return {
-        "trinkets": [carried_view(c) for c in carried],
-        "hours": trip_hours(offer.type, boosts),
-        "loot_chance": loot_chance(offer.type, boosts),
+        "trinkets": [carried_view(c, trip.boosts) for c in trip.carried],
+        "hours": trip_hours(offer.type, trip.boosts),
+        "loot_chance": loot_chance(offer.type, trip.boosts),
     }
 
 
@@ -973,17 +1167,20 @@ def send(
     team, team_bonds = _fireteam(db, offer, companion_ids, now)
 
     # Decided now and stored, so tuning later never rewrites an expedition that's out
-    friends = team_friends(companion_ids, shared_trips(db, now))
-    carried = carried_trinkets(db, offer.type, team, team_bonds)
-    boosts = combine(carried)
-    chance = success_chance(offer.type, team, team_bonds, friends, boosts)
+    trip = trip_for(db, offer.type, team, team_bonds, now)
+    friends, carried, boosts = trip.friends, trip.carried, trip.boosts
+    parts = success_parts(offer.type, team, team_bonds, friends, boosts)
+    chance = round(sum(amount for _kind, amount in parts), 4)
     seed = f"{period.isoformat()}#{slot}#{','.join(companion_ids)}"
     rng = random.Random(seed)
-    success = rng.random() < chance
+    # One roll: a result in the rewind slice is a wipe that the rewind turned into a clear
+    roll = rng.random()
+    success = roll < chance
+    rewound = success and roll >= chance - dict(parts).get("rewind", 0)
     raid = (play_raid(random.Random(f"{seed}#raid"), offer.raid, team, offer.activity, success)
             if offer.raid else None)
     report = write_report(rng, offer.type, offer.activity, team, success, friends,
-                          carried, random.Random(f"{seed}#trinkets"), raid)
+                          carried, random.Random(f"{seed}#trinkets"), raid, boosts, rewound)
     # Own random stream, so adding loot didn't change anyone's outcomes
     loot_rng = random.Random(f"{seed}#loot")
     loot = roll_loot(db, loot_rng, offer, team, success, boosts)
@@ -1013,6 +1210,7 @@ def send(
         report=report,
         loot=loot,
         raid=raid,
+        speedup=boosts.speedup if boosts.speedup != 1 else None,
     )
     db.add(expedition)
     db.flush()
@@ -1072,10 +1270,12 @@ def roll_loot(
         return None
     boosts = boosts or Boosts()
     rules = _rules.loot
-    chance = loot_chance(offer.type, boosts) * (1 if success else rules.failure_chance)
+    on_wipe = rules.failure_chance if boosts.salvage is None else max(
+        rules.failure_chance, boosts.salvage)
+    chance = loot_chance(offer.type, boosts) * (1 if success else on_wipe)
     if rng.random() >= chance:
         return None
-    specialists = [c.id for c in team if has_specialty(c, offer.type)]
+    specialists = [c.id for c in team if counts_as_specialist(c, offer.type, boosts)]
     trinket = roll_trinket(
         rng,
         kind=offer.type.kind,
@@ -1084,6 +1284,8 @@ def roll_loot(
             1 + rules.specialist_boost * len(specialists) + boosts.rarity_boost
         ),
         top_tier_bonus=1 + rules.pity_step * _since_top_drop(db),
+        floor=boosts.rarity_floor,
+        owned=set(found_trinkets(db)) if boosts.new_stock else None,
     )
     if trinket is None:
         return None
@@ -1194,9 +1396,8 @@ def best_chance(db: Session, offer: Offer, now: datetime) -> float | None:
         for picked in combinations(bench, size):
             team = list(picked)
             team_bonds = [all_bonds[c.id] for c in team]
-            boosts = combine(carried_trinkets(db, offer.type, team, team_bonds))
-            friends = team_friends([c.id for c in team], trips)
-            chance = success_chance(offer.type, team, team_bonds, friends, boosts)
+            trip = trip_for(db, offer.type, team, team_bonds, now, trips)
+            chance = success_chance(offer.type, team, team_bonds, trip.friends, trip.boosts)
             best = chance if best is None else max(best, chance)
     return best
 

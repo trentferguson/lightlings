@@ -11,7 +11,14 @@ from lightlings.core.companions import load_companions
 from lightlings.core.expeditions import load_expeditions
 from lightlings.core.progression import level_for_xp
 from lightlings.core.traits import MAX_STACKED_BOND, TraitDef, effect_range
-from lightlings.core.trinkets import ABILITY_EFFECTS, load_trinkets
+from lightlings.core.trinkets import (
+    ABILITY_EFFECTS,
+    FLAG_EFFECTS,
+    RARITY_FLOOR,
+    ability_allowed,
+    ability_range,
+    load_trinkets,
+)
 from lightlings.core.wishes import load_wishes
 
 from .conftest import REPO_CONTENT_DIR
@@ -119,17 +126,34 @@ def test_trait_and_trinket_effects_stay_in_range():
     assert effect_range(welcome_back(3)) == (1.1, 2.0)
     assert effect_range(welcome_back(1)) == (1.1, 1.25)
 
-    # Rare and up each have one expedition ability, sized by rarity (ABILITY_EFFECTS in
-    # core/trinkets.py); lower rarities have none
+    # Rare and up each have one expedition ability, sized by rarity (ABILITY_EFFECTS,
+    # FLAG_EFFECTS and RARITY_FLOOR in core/trinkets.py); lower rarities have none. A
+    # conditional one may reach the next rarity's ceiling (CONDITIONAL_CEILING); a
+    # stacking one's fully grown `max` must fit the plain range.
     for trinket in load_trinkets(REPO_CONTENT_DIR / "trinkets"):
         if trinket.rarity not in ABILITY_EFFECTS["success"]:
             assert trinket.ability is None, f"{trinket.id}: only rare and up get an ability"
             continue
-        assert trinket.ability is not None, (
-            f"{trinket.id}: {trinket.rarity} trinkets need an ability"
+        ability = trinket.ability
+        assert ability is not None, f"{trinket.id}: {trinket.rarity} trinkets need an ability"
+        kind = ability.effect_kind
+        where = FLAG_EFFECTS.get(kind) or ABILITY_EFFECTS.get(kind) or RARITY_FLOOR
+        assert ability_allowed(ability, trinket.rarity), (
+            f"{trinket.id}: {trinket.rarity} trinkets can't have {kind}"
+            + (f" {ability.value}" if kind == "rarity_floor" else "")
+            + f" (allowed at: {', '.join(where)})"
         )
-        low, high = ABILITY_EFFECTS[trinket.ability.effect_kind][trinket.rarity]
-        assert low <= trinket.ability.value <= high, (
-            f"{trinket.id}: a {trinket.rarity} {trinket.ability.effect_kind} ability "
+        allowed = ability_range(ability, trinket.rarity)
+        if allowed is None:
+            continue
+        low, high = allowed
+        value = ability.stacks.max if ability.stacks else ability.value
+        what = "fully grown" if ability.stacks else ("conditional" if ability.when else "")
+        assert low <= value <= high, (
+            f"{trinket.id}: a {trinket.rarity} {what} {kind} ability "
             f"should be between {low:g} and {high:g}"
         )
+        if ability.stacks:
+            assert ability.value <= ability.stacks.max, (
+                f"{trinket.id}: each step can't be more than stacks.max"
+            )

@@ -9,15 +9,25 @@ import { PixelDiamond } from '@/components/ui/pixel-diamond';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type { CarriedTrinket, CollectionTrinket, Trinket, TrinketAbility } from '@/lib/api';
 
+// The newer effects' labels already say what they do ("No repeats")
 const EFFECT_WORDS: Record<TrinketAbility['effect'], string> = {
   success: 'odds',
   loot_chance: 'finds',
   rarity_boost: 'rarity',
   faster: 'time',
+  salvage: '',
+  comms_relay: '',
+  new_stock: '',
+  honorary_specialist: '',
+  friendship_bracelet: '',
+  rarity_floor: 'finds',
+  second_chance: '',
+  echo: '',
 };
 
 // "[lantern] Ghostlight Lantern · Crow      +3% odds" - a trinket the fireteam you're
-// picking would bring, and what it does (already in the odds and time)
+// picking would bring, and what it does (already in the odds and time). One whose
+// conditions don't hold for this team is dimmed, with what it's waiting for.
 export function TrinketOddsRow({
   carried,
   sprite,
@@ -27,18 +37,24 @@ export function TrinketOddsRow({
   sprite: Trinket | null;
   companionName: string;
 }) {
-  const { ability, color } = carried;
+  const { ability, color, active } = carried;
+  const word = EFFECT_WORDS[ability.effect];
+  const value = active ? `${carried.value_label}${word ? ` ${word}` : ''}` : ability.condition;
   return (
     <View
-      style={styles.oddsRow}
+      style={[styles.oddsRow, !active && styles.inactive]}
       accessible
-      accessibilityLabel={`${carried.name}, brought by ${companionName}: ${ability.description}, ${ability.value_label}`}>
+      accessibilityLabel={
+        active
+          ? `${carried.name}, brought by ${companionName}: ${ability.description}, ${carried.value_label}`
+          : `${carried.name}, brought by ${companionName}: not working on this trip. Only ${ability.condition}`
+      }>
       <View style={styles.spriteBox}>{sprite && <TrinketSprite trinket={sprite} scale={2} />}</View>
       <ThemedText type="small" style={[styles.grow, { color }]} numberOfLines={1}>
         {carried.name} · {companionName}
       </ThemedText>
-      <ThemedText type="pixel" style={{ color }}>
-        {ability.value_label} {EFFECT_WORDS[ability.effect]}
+      <ThemedText type="pixel" style={{ color }} numberOfLines={1}>
+        {value}
       </ThemedText>
     </View>
   );
@@ -62,7 +78,7 @@ export function AbilityPanel({ trinket }: { trinket: CollectionTrinket }) {
       accessible
       accessibilityLabel={
         known
-          ? `Expedition ability: ${name}, ${description}, ${ability.value_label}`
+          ? `Expedition ability: ${name}, ${description}, ${ability.value_label}${ability.condition ? `, ${ability.condition}` : ''}`
           : `${name}. ${description}`
       }>
       <View
@@ -81,9 +97,16 @@ export function AbilityPanel({ trinket }: { trinket: CollectionTrinket }) {
         </ThemedText>
       </View>
       {known && (
-        <ThemedText type="pixel" style={{ color: trinket.color }}>
-          {ability.value_label}
-        </ThemedText>
+        <View style={styles.valueCol}>
+          <ThemedText type="pixel" style={{ color: trinket.color }}>
+            {ability.value_label}
+          </ThemedText>
+          {ability.condition && (
+            <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
+              {ability.condition}
+            </ThemedText>
+          )}
+        </View>
       )}
     </View>
   );
@@ -97,6 +120,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
+  inactive: { opacity: 0.45 },
+  valueCol: { alignItems: 'flex-end', maxWidth: '40%' },
   spriteBox: { width: 26, alignItems: 'center', justifyContent: 'center' },
   panel: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three - 4 },
   abilityTile: {

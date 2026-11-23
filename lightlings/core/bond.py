@@ -271,8 +271,8 @@ class _BondClock:
         return bond_for_xp(total, prestiges).best_level, prestiges
 
 
-def _player_zone() -> tzinfo:
-    # The player's time zone, for traits like "runs after 10pm"
+def player_zone() -> tzinfo:
+    # The player's time zone, for traits like "runs after 10pm" and trinket conditions
     name = load_config().timezone
     try:
         return ZoneInfo(name)
@@ -350,7 +350,7 @@ def run_awards(db: Session) -> list[RunAward]:
     timeline = EquipTimeline(db)
     traits = {c.id: RunTraits(c.traits) for c in get_companions() if c.traits}
     clock = _BondClock(db)
-    zone = _player_zone()
+    zone = player_zone()
     best_time: dict[str, int] = {}
     seen_weeks: set[tuple[str, datetime]] = set()
     deathless_streak = 0
