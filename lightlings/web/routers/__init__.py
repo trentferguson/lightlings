@@ -1,4 +1,5 @@
 
+from .auth import router as auth_router
 from .bounties import router as bounties_router
 from .celebrations import router as celebrations_router
 from .companions import router as companions_router
@@ -13,6 +14,7 @@ from .triumphs import router as triumphs_router
 from .wishes import router as wishes_router
 
 __all__ = [
+    "auth_router",
     "bounties_router",
     "celebrations_router",
     "companions_router",

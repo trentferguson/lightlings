@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
@@ -27,6 +27,8 @@ class HealthComponent(BaseModel):
 
 class HealthResponse(BaseModel):
     ok: bool
+    # The app reads it on first launch: hosted means "sign in with Bungie"
+    mode: Literal["selfhost", "hosted"]
     components: dict[str, HealthComponent]
 
 
@@ -76,6 +78,9 @@ def _check_bungie() -> HealthComponent:
 
 
 def _check_scheduler() -> HealthComponent:
+    if load_config().hosted:
+        # Not multi-user yet, so hosted doesn't start it
+        return HealthComponent(ok=True, details={"enabled": False})
     minutes = load_config().sync_interval_minutes
     next_run = next_sync_at()
     return HealthComponent(
@@ -105,5 +110,7 @@ def health_check() -> HealthResponse:
         "scheduler": _check_scheduler(),
     }
     return HealthResponse(
-        ok=all(c.ok for c in components.values()), components=components
+        ok=all(c.ok for c in components.values()),
+        mode="hosted" if hosted else "selfhost",
+        components=components,
     )

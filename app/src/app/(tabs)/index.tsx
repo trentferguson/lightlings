@@ -18,6 +18,8 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { variantColor } from '@/components/ui/tag';
 import { BottomTabInset, Colors, Spacing } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
+import { signOut } from '@/lib/auth';
+import { useAuthStatus } from '@/lib/session';
 import { WishCard } from '@/components/wish-card';
 import {
   api,
@@ -32,6 +34,7 @@ import { requestCelebrationCheck } from '@/lib/celebration-events';
 import { shortDate, variantLabel } from '@/lib/format';
 
 export default function HomeScreen() {
+  const auth = useAuthStatus();
   const summary = useApiData(api.summary);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -228,6 +231,17 @@ export default function HomeScreen() {
                 </Card>
               )}
             </>
+          )}
+          {/* Temporary, until the account screen exists */}
+          {auth === 'signed-in' && (
+            <ThemedText
+              type="small"
+              themeColor="textMuted"
+              style={styles.center}
+              onPress={signOut}
+              accessibilityRole="button">
+              Sign out
+            </ThemedText>
           )}
         </ScrollView>
       </SafeAreaView>

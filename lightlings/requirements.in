@@ -16,3 +16,5 @@ pillow
 apscheduler>=3.10,<4
 # Time zone data for LL_TIMEZONE - Windows and slim Docker images have none built in
 tzdata
+# Fernet encryption for Bungie tokens at rest (core/db/crypto.py)
+cryptography

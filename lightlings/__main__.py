@@ -288,9 +288,13 @@ def cmd_grant_bond(args: argparse.Namespace) -> None:
 def cmd_serve(args: argparse.Namespace, database_url: str | None) -> None:
     import uvicorn
 
-    from lightlings.web.app import create_app
+    from lightlings.web.app import StartupError, create_app
 
-    uvicorn.run(create_app(database_url), host=args.host, port=args.port)
+    try:
+        app = create_app(database_url)
+    except StartupError as exc:
+        sys.exit(f"ERROR: {exc}")
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 def cmd_revision(args: argparse.Namespace) -> None:

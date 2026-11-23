@@ -22,24 +22,6 @@ from lightlings.core.db.users import (
 from lightlings.core.matcher import set_manual_check
 from lightlings.web.app import StartupError, create_app
 
-HOSTED_ENV = {
-    "LL_MODE": "hosted",
-    "LL_BUNGIE_API_KEY": "key",
-    "LL_BUNGIE_CLIENT_ID": "1",
-    "LL_BUNGIE_CLIENT_SECRET": "secret",
-    "LL_TOKEN_KEY": "token-key",
-}
-
-
-@pytest.fixture
-def hosted(tmp_path, monkeypatch):
-    monkeypatch.setenv("LL_DATA_DIR", str(tmp_path))
-    for name, value in HOSTED_ENV.items():
-        monkeypatch.setenv(name, value)
-    yield reload_config()
-    monkeypatch.undo()
-    reload_config()
-
 
 def _add_user(member_id: int, name: str) -> str:
     user_id = new_user_id()
@@ -56,9 +38,12 @@ def test_hosted_refuses_to_start_half_configured(hosted, monkeypatch):
     problems = reload_config().startup_problems()
     assert len(problems) == 3
     assert any("LL_TOKEN_KEY" in p for p in problems)
+    monkeypatch.setenv("LL_TOKEN_KEY", "not-a-fernet-key")
+    assert any("Fernet" in p for p in reload_config().startup_problems())
+    monkeypatch.delenv("LL_TOKEN_KEY")
 
-    with pytest.raises(StartupError, match="LL_TOKEN_KEY"), TestClient(create_app()):
-        pass
+    with pytest.raises(StartupError, match="LL_TOKEN_KEY"):
+        create_app()
 
     monkeypatch.setenv("LL_MODE", "selfhost")
     assert reload_config().startup_problems() == []
@@ -183,6 +168,7 @@ def test_hosted_requests_only_ever_see_their_own_user(hosted, tmp_path):
 
         # Health reads no user's file; Swagger isn't served
         health = client.get("/api/health").json()
+        assert health["mode"] == "hosted"
         assert health["components"]["database"] == {"ok": True, "error": None,
                                                     "details": None}
         assert client.get("/docs").status_code == 404

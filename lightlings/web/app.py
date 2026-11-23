@@ -24,6 +24,7 @@ from lightlings.core.triumphs import load_seals
 from lightlings.core.wishes import load_wishes
 from lightlings.web.deps import local_database, user_database
 from lightlings.web.routers import (
+    auth_router,
     bounties_router,
     celebrations_router,
     companions_router,
@@ -73,9 +74,6 @@ def _start_selfhost(database_url: str | None) -> None:
 
 
 def _start_hosted() -> None:
-    problems = load_config().startup_problems()
-    if problems:
-        raise StartupError("Hosted mode can't start: " + "; ".join(problems))
     _load_content()
     shared = shared_database_path()
     shared.parent.mkdir(parents=True, exist_ok=True)
@@ -88,7 +86,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # `database_url` is for the CLI's --demo; otherwise the self-host database comes from
     # LL_DB (or the default file), read at startup
     load_env_file()
-    config = load_config()
+    try:
+        config = load_config()
+    except ValueError as exc:
+        raise StartupError(str(exc)) from None
+    # Checked here rather than at startup, where uvicorn wraps it in a long traceback
+    problems = config.startup_problems()
+    if problems:
+        raise StartupError("Hosted mode can't start: " + "; ".join(problems))
     setup_logging(level=config.log_level)
 
     @asynccontextmanager
@@ -120,6 +125,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # needs the LL_API_TOKEN bearer token and runs inside that user's context
     # (web/deps.py). It's attached here, not in each router, so a new router can't forget
     # it - without it, database access fails with NoUserContext.
+    if config.hosted:
+        # How a user gets a session, so not behind user_database
+        app.include_router(auth_router)
+
     # Hosted health reads no user's data at all
     health_deps = [] if config.hosted else [Depends(local_database)]
     app.include_router(health_router, prefix="/api", dependencies=health_deps)
@@ -142,5 +151,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
 
 # The ASGI entry point (`uvicorn lightlings.web.app:app`). Creating it only
-# sets up logging; the database is opened by the lifespan at startup.
-app = create_app()
+# sets up logging; the database is opened by the lifespan at startup. A config
+# problem exits with just its message.
+try:
+    app = create_app()
+except StartupError as exc:
+    raise SystemExit(f"ERROR: {exc}") from None

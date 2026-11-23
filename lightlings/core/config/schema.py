@@ -6,6 +6,18 @@ from typing import Literal
 from pydantic import BaseModel
 
 
+def _valid_fernet_keys(token_key: str) -> bool:
+    from cryptography.fernet import Fernet
+
+    keys = [k.strip() for k in token_key.split(",") if k.strip()]
+    try:
+        for key in keys:
+            Fernet(key)
+    except ValueError:
+        return False
+    return bool(keys)
+
+
 class BungieSettings(BaseModel):
     api_key: str | None = None
     client_id: str | None = None
@@ -35,6 +47,8 @@ class AppConfig(BaseModel):
     data_dir: Path = Path("data")
     # Fernet key(s) for the Bungie tokens at rest, comma-separated for rotation
     token_key: str | None = None
+    # Hosted sign-in hands the login code back to the app at <app_scheme>://auth
+    app_scheme: str = "lightlings"
 
     @property
     def hosted(self) -> bool:
@@ -52,6 +66,8 @@ class AppConfig(BaseModel):
             problems.append("LL_BUNGIE_CLIENT_SECRET is required (a Confidential Bungie app)")
         if not self.token_key:
             problems.append("LL_TOKEN_KEY is required (encrypts Bungie tokens at rest)")
+        elif not _valid_fernet_keys(self.token_key):
+            problems.append("LL_TOKEN_KEY must be Fernet keys, comma-separated")
         if self.instant_expeditions:
             problems.append("LL_INSTANT_EXPEDITIONS must be off")
         return problems

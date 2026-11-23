@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 
 from sqlalchemy import func
+from sqlalchemy.orm.attributes import flag_modified
 
 from .base import session_scope, utcnow
 from .models import (
@@ -84,6 +85,47 @@ def save_account(
     return switched
 
 
+def save_signed_in_account(
+    bungie_membership_id: int,
+    membership_type: int,
+    destiny_membership_id: int,
+    display_name: str | None,
+    access_token: str,
+    access_expires_at: datetime,
+    refresh_token: str | None,
+    refresh_expires_at: datetime | None,
+) -> bool:
+    # Hosted sign-in. Never deletes anything (docs/hosting-review.md B4): a different
+    # Destiny membership is kept as pending for the player to decide on. Returns True
+    # if one is pending.
+    with session_scope() as db:
+        account = db.get(BungieAccount, ACCOUNT_ID)
+        if account is None:
+            db.add(BungieAccount(
+                id=ACCOUNT_ID, bungie_membership_id=bungie_membership_id,
+                membership_type=membership_type, destiny_membership_id=destiny_membership_id,
+                display_name=display_name, access_token=access_token,
+                access_expires_at=access_expires_at, refresh_token=refresh_token,
+                refresh_expires_at=refresh_expires_at, updated_at=utcnow(),
+            ))
+            return False
+
+        if account.destiny_membership_id == destiny_membership_id:
+            account.pending_destiny_membership_id = None
+            account.pending_membership_type = None
+        else:
+            logger.warning("Signed in with a different Destiny membership: kept as pending")
+            account.pending_destiny_membership_id = destiny_membership_id
+            account.pending_membership_type = membership_type
+        account.display_name = display_name
+        account.access_token = access_token
+        account.access_expires_at = access_expires_at
+        account.refresh_token = refresh_token
+        account.refresh_expires_at = refresh_expires_at
+        account.updated_at = utcnow()
+        return account.pending_destiny_membership_id is not None
+
+
 def mark_synced() -> None:
     with session_scope() as db:
         account = db.get(BungieAccount, ACCOUNT_ID)
@@ -110,4 +152,8 @@ def update_tokens(
         account.access_expires_at = access_expires_at
         account.refresh_token = refresh_token
         account.refresh_expires_at = refresh_expires_at
+        # Written even when unchanged, so a plaintext token from before LL_TOKEN_KEY
+        # gets encrypted on the first refresh
+        flag_modified(account, "access_token")
+        flag_modified(account, "refresh_token")
         account.updated_at = utcnow()

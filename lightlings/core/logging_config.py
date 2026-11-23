@@ -52,6 +52,14 @@ def _configure_handlers(root: logging.Logger, level: int, log_file: Path) -> Non
         root.addHandler(console_handler)
 
 
+class _HideAuthUrls(logging.Filter):
+    # uvicorn's access log prints query strings, and /auth/* ones carry OAuth and login
+    # codes. They're single use, but there's no reason to keep them.
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args if isinstance(record.args, tuple) else ()
+        return not (len(args) > 2 and str(args[2]).startswith("/auth/"))
+
+
 def setup_logging(level: int | str = logging.INFO, reconfigure: bool = False) -> None:
     if isinstance(level, str):
         level = level_from_name(level)
@@ -73,6 +81,10 @@ def setup_logging(level: int | str = logging.INFO, reconfigure: bool = False) ->
     # job run at INFO; our scheduler logs what matters itself.
     for noisy in ("urllib3", "httpcore", "httpx", "apscheduler"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _HideAuthUrls) for f in access.filters):
+        access.addFilter(_HideAuthUrls())
 
     logging.captureWarnings(True)
     root.debug(

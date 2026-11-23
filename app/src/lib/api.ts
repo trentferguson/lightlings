@@ -1,10 +1,12 @@
 // Thin client for the Lightlings backend.
 // Response types mirror lightlings/web/schemas.py.
+import { clearSession, sessionToken } from '@/lib/session';
 
 // Must be referenced with dot notation so Expo can inline it at build time
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
-// The backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the app
-// bundle in plain text - fine for a personal build, replaced by sign-in later.
+// A self-hosted backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the
+// app bundle in plain text - fine for a personal build. Hosted servers use the sign-in
+// session instead (lib/session.ts).
 const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
 
 const TIMEOUT_MS = 15_000;
@@ -38,6 +40,8 @@ export async function request<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const session = sessionToken();
+  const token = session ?? API_TOKEN;
   let resp: Response;
   try {
     resp = await fetch(`${API_URL}${path}`, {
@@ -45,7 +49,7 @@ export async function request<T>(
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
@@ -56,6 +60,10 @@ export async function request<T>(
   }
 
   const body = await resp.json().catch(() => null);
+  if (resp.status === 401 && session && session === sessionToken()) {
+    // Expired or signed out elsewhere: back to the sign-in screen
+    await clearSession();
+  }
   if (!resp.ok) {
     // FastAPI errors are {"detail": "..."} or {"detail": {"code", "message"}}
     const detail = body?.detail;
@@ -74,6 +82,7 @@ export type HealthComponent = {
 
 export type HealthResponse = {
   ok: boolean;
+  mode: 'selfhost' | 'hosted';
   components: Record<string, HealthComponent>;
 };
 

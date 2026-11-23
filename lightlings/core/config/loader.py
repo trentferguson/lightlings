@@ -83,6 +83,7 @@ def load_config(force_reload: bool = False) -> AppConfig:
         mode=_mode(_resolve_env("LL_MODE")),
         data_dir=Path(_resolve_env("LL_DATA_DIR") or "data"),
         token_key=_resolve_env("LL_TOKEN_KEY"),
+        app_scheme=_resolve_env("LL_APP_SCHEME") or "lightlings",
     )
     return _cached_config
 
