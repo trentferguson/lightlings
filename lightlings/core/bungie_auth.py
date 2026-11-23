@@ -40,8 +40,11 @@ class DbTokenStore:
         )
 
 
-def get_bungie_client(config: AppConfig | None = None) -> BungieClient | None:
-    # None if the Bungie app credentials aren't set
+def get_bungie_client(
+    config: AppConfig | None = None, background: bool = False
+) -> BungieClient | None:
+    # None if the Bungie app credentials aren't set. background: a scheduled sync, which
+    # yields to the ones players are waiting on.
     bungie = (config or load_config()).bungie
     if not bungie.configured:
         logger.info("Bungie API not configured (LL_BUNGIE_API_KEY / LL_BUNGIE_CLIENT_ID)")
@@ -52,7 +55,7 @@ def get_bungie_client(config: AppConfig | None = None) -> BungieClient | None:
         client_id=bungie.client_id,
         client_secret=bungie.client_secret,
     )
-    return BungieClient(cfg, token_store=DbTokenStore())
+    return BungieClient(cfg, token_store=DbTokenStore(), background=background)
 
 
 def parse_redirect(redirect_url: str, expected_state: str) -> str:

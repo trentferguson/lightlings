@@ -154,6 +154,9 @@ def _find_or_create_user(bungie_membership_id: int, display_name: str | None,
                 raise SignInError("expired", "This account is being deleted; try again later")
             user.display_name = display_name
             user.last_seen_at = now
+            # Fresh tokens: background sync picks them up again, starting now
+            user.reauth_required_at = None
+            user.next_sync_at = None
             return user.id, False
         user = User(id=new_user_id(), bungie_membership_id=bungie_membership_id,
                     display_name=display_name, created_at=now, last_seen_at=now)

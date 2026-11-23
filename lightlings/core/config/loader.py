@@ -84,6 +84,7 @@ def load_config(force_reload: bool = False) -> AppConfig:
         data_dir=Path(_resolve_env("LL_DATA_DIR") or "data"),
         token_key=_resolve_env("LL_TOKEN_KEY"),
         app_scheme=_resolve_env("LL_APP_SCHEME") or "lightlings",
+        bungie_rate=float(_resolve_env("LL_BUNGIE_RATE") or 10),
     )
     return _cached_config
 

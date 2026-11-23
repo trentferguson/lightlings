@@ -36,6 +36,11 @@ class User(SharedBase):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # A migration failed on their file: they get "maintenance", everyone else is fine
     schema_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Background sync bookkeeping lives here, so deciding who's due never opens a file.
+    # NULL = due now (a new sign-in).
+    next_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # Bungie refused their tokens: no background syncs until they sign in again
+    reauth_required_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class AppSession(SharedBase):

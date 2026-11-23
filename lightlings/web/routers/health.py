@@ -79,8 +79,11 @@ def _check_bungie() -> HealthComponent:
 
 def _check_scheduler() -> HealthComponent:
     if load_config().hosted:
-        # Not multi-user yet, so hosted doesn't start it
-        return HealthComponent(ok=True, details={"enabled": False})
+        from lightlings.core.hosted_sync import hosted_scheduler_running, in_flight
+
+        return HealthComponent(ok=True, details={
+            "enabled": hosted_scheduler_running(), "syncing_now": in_flight(),
+        })
     minutes = load_config().sync_interval_minutes
     next_run = next_sync_at()
     return HealthComponent(

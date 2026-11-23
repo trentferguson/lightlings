@@ -117,9 +117,9 @@ def test_auth_errors_and_limits(monkeypatch):
             "access-control-allow-origin") == "http://localhost:8081"
         assert "access-control-allow-origin" not in preflight("https://example.com").headers
 
-        monkeypatch.setattr(sync_router, "run_sync", raises(SyncInProgressError("busy")))
+        monkeypatch.setattr(sync_router, "start_sync_now", raises(SyncInProgressError("busy")))
         assert client.post("/api/sync").status_code == 409
-        monkeypatch.setattr(sync_router, "run_sync", raises(BungieAuthError("expired")))
+        monkeypatch.setattr(sync_router, "start_sync_now", raises(BungieAuthError("expired")))
         reauth = client.post("/api/sync")
         assert reauth.status_code == 503
         assert reauth.json()["detail"]["code"] == "bungie_reauth_required"

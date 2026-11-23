@@ -47,7 +47,7 @@ def forget_ready(user_id: str | None = None) -> None:
         _ready.pop(user_id, None)
 
 
-def _lock_for(user_id: str) -> threading.Lock:
+def lock_for(user_id: str) -> threading.Lock:
     with _locks_guard:
         return _locks.setdefault(user_id, threading.Lock())
 
@@ -57,7 +57,7 @@ def ensure_ready(user_id: str, *, rematch: bool = False) -> None:
     # takes effect on restart
     if not rematch and is_ready(user_id):
         return
-    with _lock_for(user_id):
+    with lock_for(user_id):
         if not rematch and is_ready(user_id):
             return  # another thread did it while we waited
         key = _ready_key()

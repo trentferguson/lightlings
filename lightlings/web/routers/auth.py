@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
+from lightlings.core.account_deletion import request_deletion
 from lightlings.core.config import load_config
 from lightlings.core.sessions import end_all_sessions, end_session, resolve_session
 from lightlings.core.signin import SignInError, exchange_code, finish_signin, start_signin
@@ -80,6 +81,16 @@ def auth_signout(credentials: Credentials) -> Response:
     # Idempotent: signing out twice, or with a dead token, is still signed out
     if credentials:
         end_session(credentials.credentials)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/account", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(credentials: Credentials) -> Response:
+    # Signed out at once; the files and the user row go in the background
+    user_id = resolve_session(credentials.credentials if credentials else "")
+    if user_id is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in")
+    request_deletion(user_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

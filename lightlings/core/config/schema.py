@@ -47,6 +47,8 @@ class AppConfig(BaseModel):
     data_dir: Path = Path("data")
     # Fernet key(s) for the Bungie tokens at rest, comma-separated for rotation
     token_key: str | None = None
+    # Bungie requests per second, shared by every user (Bungie limits per API key)
+    bungie_rate: float = 10.0
     # Hosted sign-in hands the login code back to the app at <app_scheme>://auth
     app_scheme: str = "lightlings"
 

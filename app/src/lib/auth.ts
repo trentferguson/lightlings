@@ -76,6 +76,12 @@ export async function signInWithBungie(): Promise<void> {
   }
 }
 
+// Signs out everywhere at once; the server deletes the data in the background
+export async function deleteAccount(): Promise<void> {
+  await request('/auth/account', { method: 'DELETE' });
+  await clearSession();
+}
+
 export async function signOut(): Promise<void> {
   if (sessionToken()) {
     // Best effort: the session ends on this phone either way

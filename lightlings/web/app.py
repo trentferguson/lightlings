@@ -16,9 +16,12 @@ from lightlings.core.db.shared import use_shared_database
 from lightlings.core.db.users import shared_database_path
 from lightlings.core.expeditions import load_expeditions
 from lightlings.core.habitats import load_habitats
+from lightlings.core.hosted_sync import start_hosted_scheduler, stop_hosted_scheduler
+from lightlings.core.integrations.bungie_client import configure_rate_limit
 from lightlings.core.logging_config import setup_logging
 from lightlings.core.ready import check_content, ensure_ready
 from lightlings.core.scheduler import start_sync_scheduler, stop_sync_scheduler
+from lightlings.core.sync_worker import shutdown_pools
 from lightlings.core.trinkets import load_trinkets
 from lightlings.core.triumphs import load_seals
 from lightlings.core.wishes import load_wishes
@@ -78,8 +81,8 @@ def _start_hosted() -> None:
     shared = shared_database_path()
     shared.parent.mkdir(parents=True, exist_ok=True)
     use_shared_database(f"sqlite:///{shared.resolve()}")
-    # User files are made ready on their first request (web/deps.py), not here
-    logger.warning("Hosted mode: background sync isn't multi-user yet, so it's off")
+    # User files are made ready on their first request (web/deps.py) or sync, not here
+    start_hosted_scheduler()
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -98,12 +101,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        configure_rate_limit(config.bungie_rate)
         if config.hosted:
             _start_hosted()
         else:
             _start_selfhost(database_url)
         yield
         stop_sync_scheduler()
+        stop_hosted_scheduler()
+        shutdown_pools()
 
     # Hosted: no public Swagger (it maps every route for whoever asks)
     docs = (

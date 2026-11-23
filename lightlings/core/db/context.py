@@ -71,6 +71,16 @@ def register_database(user_id: str, url: URL | str) -> None:
         old.dispose()
 
 
+def forget_database(user_id: str) -> None:
+    # Account deletion: drop the registration and the cached engine, so nothing in this
+    # process can open (and so re-create) the file again
+    with _guard:
+        _databases.pop(user_id, None)
+        engine = _engines.pop(user_id, None)
+    if engine is not None:
+        engine.dispose()
+
+
 def database_url(user_id: str) -> URL:
     try:
         return _databases[user_id]

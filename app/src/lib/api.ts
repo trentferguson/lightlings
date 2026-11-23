@@ -10,9 +10,6 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
 
 const TIMEOUT_MS = 15_000;
-// "Sync now" blocks until the sync is done: ~3s normally, but a veteran's first
-// sync (years of history, then PGCRs) can take a minute or two
-const SYNC_TIMEOUT_MS = 180_000;
 
 export class ApiError extends Error {
   constructor(
@@ -187,16 +184,24 @@ export type MatchChanges = { added: string[]; removed: string[]; updated: string
 
 export type CheckResponse = { changes: MatchChanges; level: Level };
 
-export type SyncResponse = {
-  status: 'success' | 'partial';
+export type SyncRun = {
+  id: number;
+  started_at: string;
+  finished_at: string | null;
+  // partial: some characters or PGCRs failed, the rest synced
+  status: 'running' | 'success' | 'partial' | 'error';
+  error_message: string | null;
+  error_code: 'bungie_reauth_required' | 'bungie_error' | 'error' | null;
   first_sync: boolean;
-  newly_completed: string[];
   records_newly_completed: number;
+  // Counts update while it runs, so they double as progress
   activities_added: number;
   pgcrs_fetched: number;
-  errors: string[];
-  level: Level;
+  completions_added: number;
 };
+
+// started: false = a sync already running, or one that finished under a minute ago
+export type SyncStart = { started: boolean; run: SyncRun };
 
 export type Bond = {
   // This round's level - starts over at 1 after each prestige
@@ -658,7 +663,9 @@ export const api = {
   content: (id: string) => request<Content>(`/api/content/${encodeURIComponent(id)}`),
   check: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'POST' }),
   uncheck: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'DELETE' }),
-  sync: () => request<SyncResponse>('/api/sync', { method: 'POST' }, SYNC_TIMEOUT_MS),
+  // Answers at once; follow the run with syncRun (lib/sync.ts does both)
+  sync: () => request<SyncStart>('/api/sync', { method: 'POST' }),
+  syncRun: (id: number) => request<SyncRun>(`/api/sync/runs/${id}`),
   companions: () => request<CompanionsResponse>('/api/companions'),
   bounties: () => request<BountiesResponse>('/api/bounties'),
   celebrations: () => request<Celebrations>('/api/celebrations'),

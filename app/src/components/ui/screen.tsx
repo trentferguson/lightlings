@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomTabInset, Colors, Spacing } from '@/constants/theme';
 
@@ -15,10 +15,18 @@ type Props = {
 // The standard tab screen: dark background, scrolling content with the same
 // side padding and spacing as Home, and room for the floating tab bar.
 export function Screen({ children, refreshing = false, onRefresh, nativeHeader = false }: Props) {
+  // Room for the tab bar plus the home indicator below it. Under a native header, iOS's
+  // automatic content inset already adds the bottom safe area.
+  const safeBottom = useSafeAreaInsets().bottom;
+  const bottomInset = nativeHeader ? 0 : safeBottom;
   const scroll = (
     <ScrollView
       contentInsetAdjustmentBehavior={nativeHeader ? 'automatic' : undefined}
-      contentContainerStyle={[styles.content, nativeHeader && styles.underHeader]}
+      contentContainerStyle={[
+        styles.content,
+        nativeHeader && styles.underHeader,
+        { paddingBottom: styles.content.paddingBottom + bottomInset },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         onRefresh ? (
