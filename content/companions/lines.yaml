@@ -16,6 +16,7 @@
 #   idle            nothing new - occasional flavor
 #   pet             you tapped it
 #   asleep          you tapped it between midnight and 6am
+#   settings        watching you on the Settings page (one line per visit)
 #
 # With nothing else to say it sometimes says its current wish instead (that text lives
 # in ../wishes/wishes.yaml).
@@ -83,3 +84,9 @@ asleep:
   - "Zzz... five more minutes..."
   - "...mm? Is it reset already?"
   - "Zzz... no, YOU'RE the chosen one..."
+
+settings:
+  - "Fiddling with the knobs?"
+  - "Ooh, what does this one do?"
+  - "Tidying up? I'll supervise."
+  - "Everything looks in order to me!"

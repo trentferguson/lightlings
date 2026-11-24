@@ -178,6 +178,29 @@ export type Summary = {
   account_name: string | null;
   last_synced_at: string | null;
   title: TitleInfo | null;
+  // null until chosen in onboarding
+  history_mode: HistoryMode | null;
+  // Why the last sync failed (a banner on Home); null once a sync works
+  sync_problem: SyncProblem | null;
+};
+
+// reauth: sign in to Bungie again. maintenance / bungie: Bungie down or not answering.
+export type SyncProblem = 'reauth' | 'maintenance' | 'bungie';
+
+// full: your Destiny history counts. fresh: only what you do from signing up on.
+export type HistoryMode = 'full' | 'fresh';
+
+export type HistoryStart = {
+  level: number;
+  completions: number;
+  companions: number;
+  habitats: number;
+};
+
+export type HistoryView = {
+  mode: HistoryMode | null;
+  // Where each choice would start you right now (null from historyMode)
+  preview: Record<HistoryMode, HistoryStart> | null;
 };
 
 export type MatchChanges = { added: string[]; removed: string[]; updated: string[] };
@@ -191,7 +214,7 @@ export type SyncRun = {
   // partial: some characters or PGCRs failed, the rest synced
   status: 'running' | 'success' | 'partial' | 'error';
   error_message: string | null;
-  error_code: 'bungie_reauth_required' | 'bungie_error' | 'error' | null;
+  error_code: 'bungie_reauth_required' | 'bungie_maintenance' | 'bungie_error' | 'error' | null;
   first_sync: boolean;
   records_newly_completed: number;
   // Counts update while it runs, so they double as progress
@@ -399,7 +422,15 @@ export type LineEvent =
   | 'friend_away'
   | 'idle'
   | 'pet'
-  | 'asleep';
+  | 'asleep'
+  | 'settings';
+
+export type AccountInfo = {
+  display_name: string | null;
+  // "Steam", "PlayStation"...
+  platform: string | null;
+  tracking_started_at: string | null;
+};
 
 export type CompanionSelection = { companion_id: string; variant_id: string };
 
@@ -672,6 +703,16 @@ export const api = {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ timezone }),
+    }),
+  account: () => request<AccountInfo>('/api/settings/account'),
+  history: () => request<HistoryView>('/api/settings/history'),
+  // Just the mode, quickly: asked on every launch, and it holds the splash screen
+  historyMode: () => request<HistoryView>('/api/settings/history?preview=false', {}, 5_000),
+  setHistory: (mode: HistoryMode) =>
+    request<HistoryView>('/api/settings/history', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
     }),
   companions: () => request<CompanionsResponse>('/api/companions'),
   bounties: () => request<BountiesResponse>('/api/bounties'),

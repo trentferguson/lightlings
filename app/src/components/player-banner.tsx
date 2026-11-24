@@ -24,9 +24,10 @@ type Props = {
   syncing: boolean;
   onSync: () => void;
   title?: TitleInfo | null;
+  onSettings?: () => void;
 };
 
-export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title }: Props) {
+export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title, onSettings }: Props) {
   const progress = level?.xp_for_next_level
     ? Math.min(1, level.xp_into_level / level.xp_for_next_level)
     : 0;
@@ -96,6 +97,21 @@ export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title }
             />
           )}
         </Pressable>
+        {onSettings && (
+          <Pressable
+            onPress={onSettings}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            style={({ pressed }) => [styles.syncButton, pressed && styles.pressed]}>
+            <SymbolView
+              name={{ ios: 'gearshape', android: 'settings', web: 'settings' }}
+              size={15}
+              weight="bold"
+              tintColor={Colors.arc}
+            />
+          </Pressable>
+        )}
       </View>
 
       <View style={styles.subRow}>

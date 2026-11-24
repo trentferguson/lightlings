@@ -12,11 +12,19 @@ const KEY = 'lightlings.session';
 
 let status: AuthStatus = 'loading';
 let token: string | null = null;
+// Inside since the app opened, without ever being signed out - so the splash is still up
+// for anything the layout waits on (see app/_layout.tsx)
+let insideSinceLaunch = true;
 const listeners = new Set<() => void>();
 
 function setStatus(next: AuthStatus) {
   status = next;
+  if (next === 'signed-out' || next === 'unreachable') insideSinceLaunch = false;
   listeners.forEach((listener) => listener());
+}
+
+export function signedInSinceLaunch(): boolean {
+  return insideSinceLaunch;
 }
 
 function subscribe(listener: () => void) {

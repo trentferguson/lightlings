@@ -39,17 +39,33 @@ class MatchResult:
     updated: list[str] = field(default_factory=list)
 
 
+FULL = "full"
+FRESH = "fresh"
+HISTORY_MODES = (FULL, FRESH)
+
+
+def account_history_mode() -> str:
+    # Not chosen yet counts as full: it's what the first sync shows before onboarding
+    account = get_account()
+    return FRESH if account is not None and account.history_mode == FRESH else FULL
+
+
+def desired_completions(db: Session, mode: str) -> dict[str, Candidate]:
+    # What the completions table should hold under a history mode, without writing it.
+    # Fresh mode drops everything from before tracking started: the table only ever holds
+    # what counts, so XP, unlocks, seals and celebrations need no mode checks.
+    account = get_account()
+    tracking_started_at = account.tracking_started_at if account else None
+    goals = db.query(Goal).all()
+    return _resolve(goals, _direct_candidates(db, goals, tracking_started_at, mode == FRESH))
+
+
 def run_matcher() -> MatchResult:
     # Rebuilds every completion from raw facts, manual checks and the catalog, then
     # diffs it into the table. Safe to run any time.
-    account = get_account()
-    tracking_started_at = account.tracking_started_at if account else None
-
+    mode = account_history_mode()
     with session_scope() as db:
-        goals = db.query(Goal).all()
-        direct = _direct_candidates(db, goals, tracking_started_at)
-        desired = _resolve(goals, direct)
-        result = _apply(db, desired)
+        result = _apply(db, desired_completions(db, mode))
 
     if result.added or result.removed or result.updated:
         logger.info(
@@ -60,7 +76,7 @@ def run_matcher() -> MatchResult:
 
 
 def _direct_candidates(
-    db: Session, goals: list[Goal], tracking_started_at: datetime | None
+    db: Session, goals: list[Goal], tracking_started_at: datetime | None, fresh: bool
 ) -> dict[str, list[Candidate]]:
     candidates: dict[str, list[Candidate]] = {}
 
@@ -78,6 +94,9 @@ def _direct_candidates(
 
     for goal in record_goals:
         rows = record_rows.get(goal.record_hash)
+        if fresh:
+            # A character-scoped triumph can still be earned on a character made since
+            rows = [r for r in rows or [] if not r.completed_before_tracking]
         if not rows:
             continue
         before = any(r.completed_before_tracking for r in rows)
@@ -93,10 +112,7 @@ def _direct_candidates(
     activity_goals = [g for g in goals if g.verify_method == "activity"]
     all_hashes = {h for g in activity_goals for h in g.activity_hashes or []}
     earliest: dict[int, ActivityRun] = {}
-    for run in db.query(ActivityRun).filter(
-        ActivityRun.completed.is_(True),
-        ActivityRun.activity_hash.in_(all_hashes),
-    ):
+    for run in _runs(db, all_hashes, tracking_started_at, fresh):
         current = earliest.get(run.activity_hash)
         if current is None or run.period < current.period:
             earliest[run.activity_hash] = run
@@ -113,6 +129,9 @@ def _direct_candidates(
             evidence={"instance_id": run.instance_id, "character_id": run.character_id},
         ))
 
+    if fresh:
+        _add_run_checks(db, goals, tracking_started_at, add)
+
     for check in db.query(ManualCheck).all():
         add(check.goal_id, Candidate(
             source="manual",
@@ -122,6 +141,45 @@ def _direct_candidates(
         ))
 
     return candidates
+
+
+def _runs(db: Session, hashes: set[int], tracking_started_at: datetime | None, fresh: bool):
+    if fresh and tracking_started_at is None:
+        return []
+    query = db.query(ActivityRun).filter(
+        ActivityRun.completed.is_(True), ActivityRun.activity_hash.in_(hashes)
+    )
+    if fresh:
+        query = query.filter(ActivityRun.period >= tracking_started_at)
+    return query.all()
+
+
+def _add_run_checks(db: Session, goals: list[Goal], tracking_started_at: datetime | None, add):
+    # Fresh mode only: a veteran's triumph is already complete and never changes, so a
+    # triumph goal also counts a post-signup run that meets its rule. Close to Bungie's
+    # rules, not identical; manual ticks cover the gaps. Flawless needs the PGCR, so it
+    # shows up a sync after the run if the PGCR wasn't fetched yet.
+    checked = [g for g in goals if g.run_check]
+    all_hashes = {h for g in checked for h in g.run_check["hashes"]}
+    runs = sorted(_runs(db, all_hashes, tracking_started_at, True), key=lambda r: r.period)
+
+    for goal in checked:
+        rule = goal.run_check
+        hashes = set(rule["hashes"])
+        run = next((
+            r for r in runs
+            if r.activity_hash in hashes
+            and (not rule["solo"] or r.player_count == 1)
+            and (not rule["flawless"] or (r.fireteam_deaths == 0 and r.started_from_beginning))
+        ), None)
+        if run is not None:
+            add(goal.id, Candidate(
+                source="verified",
+                completed_at=run.period,
+                before_tracking=False,
+                evidence={"instance_id": run.instance_id, "character_id": run.character_id,
+                          "run_check": True},
+            ))
 
 
 def _resolve(goals: list[Goal], direct: dict[str, list[Candidate]]) -> dict[str, Candidate]:

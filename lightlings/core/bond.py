@@ -30,6 +30,7 @@ from .db import (
 )
 from .db.account import get_account
 from .db.preferences import get_preference, set_preference
+from .matcher import FRESH
 from .traits import RunContext, RunTraits
 from .wishes import day_start
 
@@ -344,6 +345,8 @@ def run_awards(db: Session) -> list[RunAward]:
     if rules is None or account is None or account.tracking_started_at is None:
         return []
     tracking_start = account.tracking_started_at
+    # Fresh mode: only post-signup runs set personal bests, so the bonus is earnable at once
+    pb_since = tracking_start if account.history_mode == FRESH else datetime.min
 
     categories = _resolved_categories(db, rules)
 
@@ -358,8 +361,8 @@ def run_awards(db: Session) -> list[RunAward]:
         return []
 
     # Every matching run, failed ones included (traits count attempts and wipes).
-    # Pre-tracking runs earn nothing but still set personal bests, "first this week"
-    # order and streaks.
+    # Pre-tracking runs earn nothing but still set personal bests (full mode only),
+    # "first this week" order and streaks.
     runs = _dedupe(db.query(ActivityRun).filter(bond_filter).all())
 
     names = _hash_names(db)
@@ -439,7 +442,10 @@ def run_awards(db: Session) -> list[RunAward]:
 
         # Records update whether or not this run earns Bond
         seen_weeks.add(week_key)
-        if full_run and time and (group not in best_time or time < best_time[group]):
+        if (
+            full_run and time and run.period >= pb_since
+            and (group not in best_time or time < best_time[group])
+        ):
             best_time[group] = time
         failed_since_clear[group] = 0
         last_clear = (run.period, group)

@@ -5,11 +5,14 @@
 
 # XP follows the tier ladder in docs/other/balance.md: a dungeon is large content (50),
 # solo or flawless is one step up (100), both is two (200).
+# run: how fresh mode (no history) detects a triumph goal from runs, since a triumph
+# can't be earned twice. Runs of the clear goal's hashes, or the dungeon's `activities:`
+# when its clear is a triumph too (every difficulty, from the Manifest).
 variants:
-  clear:         { xp: 50 }
-  flawless:      { xp: 100, implies: [clear] }
-  solo:          { xp: 100, implies: [clear] }
-  solo_flawless: { xp: 200, implies: [solo, flawless] }
+  clear:         { xp: 50,  run: { of: clear } }
+  flawless:      { xp: 100, implies: [clear], run: { of: clear, flawless: true } }
+  solo:          { xp: 100, implies: [clear], run: { of: clear, solo: true } }
+  solo_flawless: { xp: 200, implies: [solo, flawless], run: { of: clear, solo: true, flawless: true } }
 
 dungeons:
   - id: shattered-throne
@@ -34,6 +37,7 @@ dungeons:
   - id: prophecy
     name: Prophecy
     expansion: Free
+    activities: [1077850348, 4148187374, 3637651331, 1788465402, 715153594, 3193125350]
     goals:
       clear:         { record: 969826320 }       # Prophecy Complete (872886548 is a legacy duplicate)
       flawless:      { record: 2010041484 }      # Prophecy Dungeon Flawless
@@ -43,6 +47,7 @@ dungeons:
   - id: grasp-of-avarice
     name: Grasp of Avarice
     expansion: 30th Anniversary
+    activities: [4078656646, 3774021532, 1112917203]
     goals:
       clear:         { record: 4001408878 }      # Grasp of Avarice Complete
       flawless:      { record: 2693589427 }      # Grasp of Avarice Flawless
@@ -52,6 +57,7 @@ dungeons:
   - id: duality
     name: Duality
     expansion: The Witch Queen
+    activities: [2823159265, 1668217731, 3012587626]
     goals:
       clear:         { record: 1350388308 }      # Thoughtstealer
       flawless:      { record: 1506696941 }      # Flawless Thoughtstealer
@@ -61,6 +67,7 @@ dungeons:
   - id: spire-of-the-watcher
     name: Spire of the Watcher
     expansion: The Witch Queen
+    activities: [1262462921, 1801496203, 1225969316, 943878085, 4046934917, 3339002067, 2296818662]
     goals:
       clear:         { record: 1584772332 }      # Crisis Inverted
       flawless:      { record: 1591054373 }      # Mind the Vexplosion
@@ -70,6 +77,7 @@ dungeons:
   - id: ghosts-of-the-deep
     name: Ghosts of the Deep
     expansion: Lightfall
+    activities: [313828469, 1094262727, 4190119662, 2961030534, 124340010, 2716998124]
     goals:
       clear:         { record: 4136119953 }      # Arise
       flawless:      { record: 4050558210 }      # Deny Death
@@ -79,6 +87,7 @@ dungeons:
   - id: warlords-ruin
     name: Warlord's Ruin
     expansion: Lightfall
+    activities: [2004855007, 2534833093]
     goals:
       clear:         { record: 131896889 }       # Collect the Debts of Kings, O Vengeance Mine
       flawless:      { record: 982579018 }       # Their Blood, Not Yours, O Vengeance Mine
@@ -88,6 +97,7 @@ dungeons:
   - id: vespers-host
     name: Vesper's Host
     expansion: The Final Shape
+    activities: [3492566689, 1915770060, 300092127, 4293676253]
     goals:
       clear:         { record: 2944960648 }      # Vesper's Champion
       flawless:      { record: 1141690897 }      # Flawless Networking
@@ -97,6 +107,7 @@ dungeons:
   - id: sundered-doctrine
     name: Sundered Doctrine
     expansion: The Final Shape
+    activities: [247869137, 3834447244, 3521648250]
     goals:
       clear:         { record: 1052417987 }      # The Sundering
       flawless:      { record: 2384937912 }      # Undying Deity
@@ -106,6 +117,7 @@ dungeons:
   - id: equilibrium
     name: Equilibrium
     expansion: The Edge of Fate
+    activities: [2727361621, 1754635208]
     goals:
       clear:         { record: 488524386 }       # Finding Balance
       flawless:      { record: 4059453911 }      # Perfect Record

@@ -91,6 +91,11 @@ class SummaryView(BaseModel):
     account_name: str | None
     last_synced_at: UtcDatetime | None
     title: TitleView | None = None
+    # "full" | "fresh"; null until chosen in onboarding
+    history_mode: str | None = None
+    # Why the last sync failed, for a banner on Home: "reauth" (sign in to Bungie again),
+    # "maintenance" or "bungie" (not answering). Null once a sync works.
+    sync_problem: str | None = None
 
 
 class SeenRequest(BaseModel):
@@ -568,3 +573,24 @@ class SealView(BaseModel):
 class TriumphsView(BaseModel):
     seals: list[SealView]
     title: TitleView | None
+
+
+class HistoryStart(BaseModel):
+    level: int
+    completions: int
+    companions: int
+    habitats: int
+
+
+class HistoryView(BaseModel):
+    mode: str | None
+    # What each choice gives you right now (null when asked for without it)
+    preview: dict[str, HistoryStart] | None
+
+
+class AccountView(BaseModel):
+    display_name: str | None
+    # "Steam", "PlayStation"... (the platform Bungie lists the Destiny account under)
+    platform: str | None
+    # Runs from before this don't earn Bond
+    tracking_started_at: UtcDatetime | None

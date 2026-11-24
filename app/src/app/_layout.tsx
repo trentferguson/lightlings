@@ -17,7 +17,8 @@ import { CelebrationHost } from '@/components/celebration-host';
 import { Colors, Fonts } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { initAuth } from '@/lib/auth';
-import { useAuthStatus } from '@/lib/session';
+import { checkOnboarding, resetOnboarding, useOnboardingStatus } from '@/lib/onboarding';
+import { signedInSinceLaunch, useAuthStatus } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -54,8 +55,13 @@ export default function RootLayout() {
   }, []);
   // Hosted servers need a sign-in first; self-hosted ones go straight in
   const inside = auth === 'signed-in' || auth === 'not-needed';
+  const onboarding = useOnboardingStatus();
   useEffect(() => {
-    if (!inside) return;
+    if (!inside) {
+      resetOnboarding();
+      return;
+    }
+    checkOnboarding();
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     // Best effort: without it, time-of-day traits use the server's zone
     if (timezone) api.setTimezone(timezone).catch(() => {});
@@ -65,18 +71,27 @@ export default function RootLayout() {
   // rendering nothing here holds the splash while fonts load. On a font error,
   // carry on with system fonts rather than hang.
   if (!fontsLoaded && !fontError) return null;
-  // Same for the stored session: no flash of Home before the sign-in screen
+  // Same for the stored session and the first-launch check: no flash of Home before
+  // the sign-in screen or onboarding
   if (auth === 'loading') return null;
+  const checking = inside && onboarding === 'unknown';
+  // Only while the splash is still up. Just after signing in, the sign-in screen stays
+  // until the answer comes instead (blanking here would remount the whole navigator).
+  if (checking && signedInSinceLaunch()) return null;
+  const home = inside && onboarding === 'done';
 
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style="light" />
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!inside}>
+        <Stack.Protected guard={!inside || checking}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
-        <Stack.Protected guard={inside}>
+        <Stack.Protected guard={inside && onboarding === 'needed'}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={home}>
           <Stack.Screen name="(tabs)" />
           {/* Picking a fireteam for an expedition. Standard 'modal' (iOS page sheet) rather than
               'formSheet': a ScrollView rendered blank inside a detent form sheet in Expo Go. */}
@@ -107,9 +122,13 @@ export default function RootLayout() {
               headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
             }}
           />
+          {/* Its own stack (account, notifications...), each page drawing its own header so
+              the companion's speech bubble can share the back link's row */}
+          <Stack.Screen name="settings" />
         </Stack.Protected>
       </Stack>
-      {inside && <CelebrationHost />}
+      {/* Not during onboarding: the first sync's level and seals would pop up over it */}
+      {home && <CelebrationHost />}
     </ThemeProvider>
   );
 }

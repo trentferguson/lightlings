@@ -32,6 +32,7 @@ from lightlings.core.config import AppConfig
 from lightlings.core.db import (
     ActivityRun,
     BountyClaim,
+    BungieAccount,
     Character,
     CompanionEquip,
     Expedition,
@@ -148,6 +149,17 @@ def test_personal_bests_count_runs_from_before_tracking():
     assert [first.instance_id, slower.instance_id, faster.instance_id] == [1, 2, 3]
     assert labels(first) == ["First this week"]
     assert slower.modifiers == [] and slower.xp == 20
+    assert labels(faster) == ["Personal best"]
+
+
+def test_fresh_mode_personal_bests_start_at_tracking():
+    with session_scope() as db:
+        db.get(BungieAccount, 1).history_mode = "fresh"
+    run(0, TRACKING_STARTED - timedelta(days=1), players=3, deaths=2, played=500)
+    run(1, DURING, players=3, deaths=2, played=600)
+    run(2, DURING + timedelta(hours=1), players=3, deaths=2, played=550)
+    first, faster = awards()
+    assert labels(first) == ["First this week"]
     assert labels(faster) == ["Personal best"]
 
 

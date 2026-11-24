@@ -73,6 +73,9 @@ class Goal(Base):
     verify_method: Mapped[str | None] = mapped_column(String, nullable=True)
     record_hash: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     activity_hashes: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    # A triumph can't be earned twice, so in fresh mode a triumph goal is also detected
+    # from runs: {"hashes": [...], "solo": bool, "flawless": bool} (`run:` in the YAML)
+    run_check: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     content: Mapped[Content] = relationship(back_populates="goals")
 
@@ -259,6 +262,9 @@ class BungieAccount(Base):
     # cross-save switch). Sync keeps using the current one until the player chooses.
     pending_destiny_membership_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     pending_membership_type: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # "full" (history counts) or "fresh" (only what's done after tracking started); None
+    # until the player chooses, which counts as full
+    history_mode: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utcnow
     )
@@ -358,5 +364,5 @@ class SyncRun(Base):
     completions_added: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
-    # For the app: bungie_reauth_required, bungie_error or error
+    # For the app: bungie_reauth_required, bungie_maintenance, bungie_error or error
     error_code: Mapped[str | None] = mapped_column(String, nullable=True)
