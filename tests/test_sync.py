@@ -323,10 +323,8 @@ def test_a_failed_sync_leaves_a_problem_for_home_until_one_works():
             raise BungieAPIError("Bungie is down", self.status)
 
     for status, problem in (("SystemDisabled", "maintenance"), (None, "bungie")):
-        try:
+        with pytest.raises(BungieAPIError):
             run_sync(Down(status))
-        except BungieAPIError:
-            pass
         with session_scope() as db:
             assert sync_problem(db) == problem
 
