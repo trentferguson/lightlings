@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,6 +16,7 @@ import { CompanionHero } from '@/components/companion-hero';
 import { CompanionSheet } from '@/components/companion-sheet';
 import { FALLBACK_HABITAT } from '@/components/habitat-scene';
 import { PlayerBanner } from '@/components/player-banner';
+import { SyncBanner } from '@/components/sync-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Card } from '@/components/ui/card';
@@ -25,6 +26,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { variantColor } from '@/components/ui/tag';
 import { BottomTabInset, Colors, Spacing } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
+import { SignInError, signInWithBungie } from '@/lib/auth';
 import { runSync } from '@/lib/sync';
 import { useAuthStatus } from '@/lib/session';
 import { WishCard } from '@/components/wish-card';
@@ -40,6 +42,9 @@ import {
 import { requestCelebrationCheck } from '@/lib/celebration-events';
 import { shortDate, variantLabel } from '@/lib/format';
 
+// Sync errors the banner explains, so they don't also get a line of red text
+const BANNER_CODES = new Set(['bungie_reauth_required', 'bungie_maintenance', 'bungie_error']);
+
 export default function HomeScreen() {
   const auth = useAuthStatus();
   // The safe area only covers the top, so the tab bar's room includes the home indicator
@@ -47,6 +52,7 @@ export default function HomeScreen() {
   const summary = useApiData(api.summary);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const companions = useApiData(api.companions);
   const bounties = useApiData(api.bounties);
   const runs = useApiData(api.recentRuns);
@@ -126,15 +132,12 @@ export default function HomeScreen() {
         }
       });
       if (run.status === 'error') {
-        setSyncMessage({
-          text:
-            run.error_code === 'bungie_reauth_required'
-              ? reauthText
-              : run.error_code === 'bungie_error'
-                ? "Bungie didn't answer - it might be down for maintenance"
-                : 'Sync failed - try again in a bit',
-          error: true,
-        });
+        // Bungie down or a dead login: the banner (from the reloaded summary) says it
+        setSyncMessage(
+          run.error_code && BANNER_CODES.has(run.error_code)
+            ? null
+            : { text: 'Sync failed - try again in a bit', error: true },
+        );
       } else {
         const count = run.completions_added;
         setSyncMessage({
@@ -164,6 +167,23 @@ export default function HomeScreen() {
     }
   };
 
+  // From the banner: a fresh Bungie sign-in stores new tokens (and clears the server's
+  // "needs sign-in" flag), then a sync proves it worked and takes the banner away
+  const signInAgain = async () => {
+    setSigningIn(true);
+    setSyncMessage(null);
+    try {
+      await signInWithBungie();
+      await sync();
+    } catch (e) {
+      if (!(e instanceof SignInError && e.code === 'cancelled')) {
+        setSyncMessage({ text: "Couldn't sign in to Bungie. Try again in a bit.", error: true });
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const data = summary.data;
   const active = resolveActive(companions.data);
 
@@ -184,8 +204,18 @@ export default function HomeScreen() {
             level={data?.level}
             syncing={syncing}
             onSync={sync}
-            onSettings={() => router.push('/settings')}
+            // The stack's real URL; generated route types spell it /settings/index
+            onSettings={() => router.push('/settings' as Href)}
           />
+          {data?.sync_problem && (
+            <SyncBanner
+              problem={data.sync_problem}
+              lastSynced={data.last_synced_at}
+              hosted={auth === 'signed-in'}
+              signingIn={signingIn}
+              onSignIn={signInAgain}
+            />
+          )}
           {syncMessage && (
             <ThemedText
               type="small"

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 from .bond import bond_run_filter
 from .bungie_auth import get_bungie_client
@@ -231,8 +232,31 @@ def _error_code(exc: Exception) -> str:
     if isinstance(exc, BungieAuthError):
         return "bungie_reauth_required"
     if isinstance(exc, BungieAPIError):
-        return "bungie_error"
+        # Bungie's own status while it's down for maintenance
+        return "bungie_maintenance" if exc.error_status == "SystemDisabled" else "bungie_error"
     return "error"
+
+
+# A finished sync's error code -> the banner Home shows until a sync works again
+SYNC_PROBLEMS = {
+    "bungie_reauth_required": "reauth",
+    "bungie_maintenance": "maintenance",
+    "bungie_error": "bungie",
+}
+
+
+def sync_problem(db: Session) -> str | None:
+    # From the last finished sync, background ones included, so the app knows even when
+    # it wasn't the one syncing. Clears itself once a sync succeeds.
+    last = (
+        db.query(SyncRun)
+        .filter(SyncRun.finished_at.is_not(None))
+        .order_by(SyncRun.started_at.desc(), SyncRun.id.desc())
+        .first()
+    )
+    if last is None or last.status != "error":
+        return None
+    return SYNC_PROBLEMS.get(last.error_code or "")
 
 
 def _report_progress(result: SyncResult) -> None:

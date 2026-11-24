@@ -309,3 +309,27 @@ def test_progress_is_reported_after_every_history_page():
     fake = Watching(history={LIVE_CHAR: [[activity(1), activity(2)], [activity(3)]]})
     assert run_sync(fake).activities_added == 3
     assert seen == [0, 2, 3]
+
+
+def test_a_failed_sync_leaves_a_problem_for_home_until_one_works():
+    from lightlings.core.sync import sync_problem
+
+    class Down(FakeBungie):
+        def __init__(self, status):
+            super().__init__()
+            self.status = status
+
+        def get_profile(self, mtype, mid, components):
+            raise BungieAPIError("Bungie is down", self.status)
+
+    for status, problem in (("SystemDisabled", "maintenance"), (None, "bungie")):
+        try:
+            run_sync(Down(status))
+        except BungieAPIError:
+            pass
+        with session_scope() as db:
+            assert sync_problem(db) == problem
+
+    run_sync(FakeBungie())
+    with session_scope() as db:
+        assert sync_problem(db) is None

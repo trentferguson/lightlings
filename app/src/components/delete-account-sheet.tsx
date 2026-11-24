@@ -1,7 +1,6 @@
 // "Delete your account?" from Settings: what goes, what Bungie keeps, and a way out.
 // A sheet instead of an alert so the list of what's lost is readable.
 import * as Haptics from 'expo-haptics';
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,10 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Companion } from '@/components/companion';
 import { CHICKEN } from '@/components/onboarding';
 import { ThemedText } from '@/components/themed-text';
-import { DiamondCheck } from '@/components/ui/diamond-check';
 import { PillButton } from '@/components/ui/pill-button';
-import { PixelHeart } from '@/components/ui/pixel-heart';
-import { PixelStar } from '@/components/ui/pixel-star';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { deleteAccount } from '@/lib/auth';
 
@@ -62,11 +58,9 @@ export function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onC
             <ThemedText type="label" themeColor="textMuted">
               Gone for good
             </ThemedText>
-            <Lost icon={<PixelHeart fill={1} scale={2} />}>
-              Your companions, their Bond, names and looks
-            </Lost>
-            <Lost icon={<PixelStar scale={2} />}>Expeditions, trinkets and titles</Lost>
-            <Lost icon={<DiamondCheck checked />}>Checklist items you ticked by hand</Lost>
+            <Lost>Your companions, Bond and looks</Lost>
+            <Lost>Expeditions, trinkets and titles</Lost>
+            <Lost>Checklist items you ticked by hand</Lost>
           </View>
 
           <ThemedText type="small" themeColor="textSecondary">
@@ -95,10 +89,10 @@ export function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onC
   );
 }
 
-function Lost({ icon, children }: { icon: ReactNode; children: string }) {
+function Lost({ children }: { children: string }) {
   return (
     <View style={styles.lostRow}>
-      <View style={styles.lostIcon}>{icon}</View>
+      <View style={styles.bullet} />
       <ThemedText type="small" style={styles.flex}>
         {children}
       </ThemedText>
@@ -133,7 +127,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   lostRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 },
-  lostIcon: { width: 16, alignItems: 'center' },
+  bullet: {
+    width: 8,
+    height: 8,
+    borderRadius: Radius.pill,
+    borderWidth: 1.5,
+    borderColor: Colors.arc,
+  },
   flex: { flex: 1 },
   actions: { gap: Spacing.two, marginTop: Spacing.one },
 });

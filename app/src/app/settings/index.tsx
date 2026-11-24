@@ -243,6 +243,7 @@ function syncErrorText(code: string | null | undefined, hosted: boolean): string
       ? 'Your Bungie login expired - sign out and sign in again'
       : 'Bungie login expired - re-run auth on the server';
   }
+  if (code === 'bungie_maintenance') return 'Bungie is down for maintenance';
   if (code === 'bungie_error') return "Bungie didn't answer - it might be down for maintenance";
   return 'Sync failed - try again in a bit';
 }

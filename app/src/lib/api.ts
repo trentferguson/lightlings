@@ -180,7 +180,12 @@ export type Summary = {
   title: TitleInfo | null;
   // null until chosen in onboarding
   history_mode: HistoryMode | null;
+  // Why the last sync failed (a banner on Home); null once a sync works
+  sync_problem: SyncProblem | null;
 };
+
+// reauth: sign in to Bungie again. maintenance / bungie: Bungie down or not answering.
+export type SyncProblem = 'reauth' | 'maintenance' | 'bungie';
 
 // full: your Destiny history counts. fresh: only what you do from signing up on.
 export type HistoryMode = 'full' | 'fresh';
@@ -209,7 +214,7 @@ export type SyncRun = {
   // partial: some characters or PGCRs failed, the rest synced
   status: 'running' | 'success' | 'partial' | 'error';
   error_message: string | null;
-  error_code: 'bungie_reauth_required' | 'bungie_error' | 'error' | null;
+  error_code: 'bungie_reauth_required' | 'bungie_maintenance' | 'bungie_error' | 'error' | null;
   first_sync: boolean;
   records_newly_completed: number;
   // Counts update while it runs, so they double as progress

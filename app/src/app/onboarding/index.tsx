@@ -154,6 +154,9 @@ function useCountUp(target: number): number {
 
 function syncError(run: SyncRun): string {
   if (run.error_code === 'bungie_reauth_required') return 'Bungie wants you to sign in again.';
+  if (run.error_code === 'bungie_maintenance') {
+    return "Bungie is down for maintenance. Try again once it's back.";
+  }
   if (run.error_code === 'bungie_error') {
     return "Bungie didn't answer. It might be down for maintenance, so try again in a bit.";
   }

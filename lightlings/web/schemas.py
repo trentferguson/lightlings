@@ -93,6 +93,9 @@ class SummaryView(BaseModel):
     title: TitleView | None = None
     # "full" | "fresh"; null until chosen in onboarding
     history_mode: str | None = None
+    # Why the last sync failed, for a banner on Home: "reauth" (sign in to Bungie again),
+    # "maintenance" or "bungie" (not answering). Null once a sync works.
+    sync_problem: str | None = None
 
 
 class SeenRequest(BaseModel):

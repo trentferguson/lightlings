@@ -364,5 +364,5 @@ class SyncRun(Base):
     completions_added: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
-    # For the app: bungie_reauth_required, bungie_error or error
+    # For the app: bungie_reauth_required, bungie_maintenance, bungie_error or error
     error_code: Mapped[str | None] = mapped_column(String, nullable=True)
