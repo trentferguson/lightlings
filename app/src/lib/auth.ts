@@ -89,3 +89,10 @@ export async function signOut(): Promise<void> {
   }
   await clearSession();
 }
+
+// Every phone signed in to this account, this one included. Unlike signOut this must
+// reach the server, so a failure is thrown instead of signing out only here.
+export async function signOutEverywhere(): Promise<void> {
+  await request('/auth/signout-all', { method: 'POST' });
+  await clearSession();
+}

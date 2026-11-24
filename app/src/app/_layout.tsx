@@ -122,18 +122,9 @@ export default function RootLayout() {
               headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
             }}
           />
-          <Stack.Screen
-            name="settings"
-            options={{
-              headerShown: true,
-              title: '',
-              headerBackTitle: 'Home',
-              headerStyle: { backgroundColor: Colors.background },
-              headerShadowVisible: false,
-              headerTintColor: Colors.arc,
-              headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
-            }}
-          />
+          {/* Its own stack (account, notifications...), each page drawing its own header so
+              the companion's speech bubble can share the back link's row */}
+          <Stack.Screen name="settings" />
         </Stack.Protected>
       </Stack>
       {/* Not during onboarding: the first sync's level and seals would pop up over it */}

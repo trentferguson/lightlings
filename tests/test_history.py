@@ -213,3 +213,10 @@ def test_history_endpoints():
         view = client.put("/api/settings/history", json={"mode": "fresh"}).json()
         assert view["mode"] == "fresh"
         assert client.get("/api/summary").json()["history_mode"] == "fresh"
+
+
+def test_account_endpoint():
+    with TestClient(app) as client:
+        view = client.get("/api/settings/account").json()
+    assert view == {"display_name": "Tester#0001", "platform": "Steam",
+                    "tracking_started_at": "2026-11-01T00:00:00Z"}

@@ -417,7 +417,15 @@ export type LineEvent =
   | 'friend_away'
   | 'idle'
   | 'pet'
-  | 'asleep';
+  | 'asleep'
+  | 'settings';
+
+export type AccountInfo = {
+  display_name: string | null;
+  // "Steam", "PlayStation"...
+  platform: string | null;
+  tracking_started_at: string | null;
+};
 
 export type CompanionSelection = { companion_id: string; variant_id: string };
 
@@ -691,6 +699,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ timezone }),
     }),
+  account: () => request<AccountInfo>('/api/settings/account'),
   history: () => request<HistoryView>('/api/settings/history'),
   // Just the mode, quickly: asked on every launch, and it holds the splash screen
   historyMode: () => request<HistoryView>('/api/settings/history?preview=false', {}, 5_000),

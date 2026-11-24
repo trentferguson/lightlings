@@ -45,6 +45,8 @@ LINE_EVENTS: dict[str, set[str]] = {
     "pet": set(),
     # Tapped while asleep (midnight - 6am)
     "asleep": set(),
+    # Said from the corner of the Settings page
+    "settings": set(),
 }
 
 

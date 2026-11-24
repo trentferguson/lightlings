@@ -583,3 +583,11 @@ class HistoryView(BaseModel):
     mode: str | None
     # What each choice gives you right now (null when asked for without it)
     preview: dict[str, HistoryStart] | None
+
+
+class AccountView(BaseModel):
+    display_name: str | None
+    # "Steam", "PlayStation"... (the platform Bungie lists the Destiny account under)
+    platform: str | None
+    # Runs from before this don't earn Bond
+    tracking_started_at: UtcDatetime | None
