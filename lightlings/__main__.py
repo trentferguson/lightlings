@@ -37,6 +37,8 @@ from lightlings.core.demo import (
     seed_demo,
     simulate_run,
 )
+from lightlings.core.habitats import load_habitats
+from lightlings.core.history import HistoryModeError, history_mode, set_history_mode
 from lightlings.core.integrations.bungie_client import (
     COMPONENT_CHARACTERS,
     COMPONENT_PROFILES,
@@ -44,12 +46,13 @@ from lightlings.core.integrations.bungie_client import (
     BungieAuthError,
 )
 from lightlings.core.logging_config import setup_logging
-from lightlings.core.matcher import MatchResult, run_matcher, set_manual_check
+from lightlings.core.matcher import HISTORY_MODES, MatchResult, run_matcher, set_manual_check
 from lightlings.core.sync import (
     SyncDisabledError,
     SyncInProgressError,
     run_sync,
 )
+from lightlings.core.triumphs import load_seals
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +122,21 @@ def cmd_progress(_args: argparse.Namespace) -> None:
             print(f"{content.name:<22} {'  '.join(cells)}")
 
     print(f"\nX verified  i implied  m manual  . not done      Total XP: {total_xp}")
+
+
+def cmd_history_mode(args: argparse.Namespace) -> None:
+    if args.mode is None:
+        print(f"History mode: {history_mode() or 'not chosen yet (counts as full)'}")
+        return
+    load_catalog()
+    load_companions()
+    load_habitats()
+    load_seals()
+    try:
+        _print_match(set_history_mode(args.mode))
+    except HistoryModeError as exc:
+        sys.exit(str(exc))
+    print(f"History mode: {args.mode}")
 
 
 def cmd_auth(_args: argparse.Namespace) -> None:
@@ -329,6 +347,10 @@ def main() -> None:
     sub.add_parser("status", help="Show the linked account and test the tokens")
     sub.add_parser("sync", help="Pull triumphs, activity history, and PGCRs from Bungie")
     sub.add_parser("progress", help="Show completion state for every goal")
+    history = sub.add_parser(
+        "history-mode", help="Show or set whether your Destiny history counts (full) or not (fresh)"
+    )
+    history.add_argument("mode", nargs="?", choices=HISTORY_MODES)
     manual_commands = (("check", "Manually tick off a goal"), ("uncheck", "Remove a manual tick"))
     for name, help_text in manual_commands:
         cmd = sub.add_parser(name, help=help_text)
@@ -391,6 +413,7 @@ def _run_command(args: argparse.Namespace) -> None:
         "progress": cmd_progress,
         "check": cmd_check,
         "uncheck": cmd_uncheck,
+        "history-mode": cmd_history_mode,
         "demo": cmd_demo,
         "simulate": cmd_simulate,
         "return-expeditions": cmd_return_expeditions,

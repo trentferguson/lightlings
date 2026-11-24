@@ -80,6 +80,7 @@ def save_account(
         if switched:
             account.last_synced_at = None
             account.tracking_started_at = None
+            account.history_mode = None
         db.merge(account)
 
     return switched

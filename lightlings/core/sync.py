@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -169,8 +170,17 @@ def _sync(client: BungieClient, result: SyncResult) -> SyncResult:
         mark_synced()
 
         for character_id in character_ids:
+            before = result.activities_added
+            # Reported per page, not per character: a veteran's main can be thousands of
+            # runs, and the app's first-sync counter would sit still through all of them
+            def on_page(added: int, before: int = before) -> None:
+                result.activities_added = before + added
+                _report_progress(result)
+
             try:
-                result.activities_added += _sync_history(client, mtype, mid, character_id)
+                result.activities_added = before + _sync_history(
+                    client, mtype, mid, character_id, on_page
+                )
                 _report_progress(result)
             except BungieAuthError:
                 raise
@@ -330,7 +340,13 @@ def _sync_records(profile: dict[str, Any], result: SyncResult) -> None:
     result.records_seen = len(incoming)
 
 
-def _sync_history(client: BungieClient, mtype: int, mid: int, character_id: int) -> int:
+def _sync_history(
+    client: BungieClient,
+    mtype: int,
+    mid: int,
+    character_id: int,
+    on_page: Callable[[int], None] | None = None,
+) -> int:
     with session_scope() as db:
         backfilled = db.get(Character, character_id).history_backfilled
 
@@ -356,6 +372,8 @@ def _sync_history(client: BungieClient, mtype: int, mid: int, character_id: int)
             new_runs = [r for r in runs if r.instance_id not in known]
             db.add_all(new_runs)
         added += len(new_runs)
+        if new_runs and on_page:
+            on_page(added)
 
         if new_runs:
             logger.info("Character %s history page %d: %d new", character_id, page, len(new_runs))
@@ -420,6 +438,12 @@ def _fetch_pgcrs(client: BungieClient, result: SyncResult) -> None:
             h
             for (hashes,) in db.query(Goal.activity_hashes).filter(Goal.verify_method == "activity")
             for h in hashes or []
+        }
+        # Fresh mode's run checks read flawless from the PGCR
+        target_hashes |= {
+            h
+            for (check,) in db.query(Goal.run_check).filter(Goal.run_check.is_not(None))
+            for h in check["hashes"]
         }
         targets = []
         if target_hashes:

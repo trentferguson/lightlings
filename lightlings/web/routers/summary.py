@@ -32,6 +32,7 @@ def summary() -> dict:
             "account_name": account.display_name if account else None,
             "last_synced_at": account.last_synced_at if account else None,
             "title": current_title(db),
+            "history_mode": account.history_mode if account else None,
         }
 
 

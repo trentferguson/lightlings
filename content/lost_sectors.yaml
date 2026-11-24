@@ -3,14 +3,14 @@
 # expert / master: activity history (each difficulty has its own hashes). A sector
 #   without an Expert difficulty (The Empty Tank) has no expert rung.
 # master_solo_flawless: the sector's 'Flawless Solo Mastery' triumph where one exists,
-#   manual otherwise.
+#   manual otherwise. run: fresh mode (no history) detects the triumph from Master runs.
 
 # XP follows the tier ladder in docs/other/balance.md: a lost sector is small content
 # (10), Master is one step (25), solo flawless on small content is one more (50).
 variants:
   expert:               { xp: 10 }
   master:               { xp: 25, implies: [expert] }
-  master_solo_flawless: { xp: 50, implies: [master] }
+  master_solo_flawless: { xp: 50, implies: [master], run: { of: master, solo: true, flawless: true } }
 
 lost_sectors:
   - id: ls-the-conflux

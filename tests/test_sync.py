@@ -293,3 +293,19 @@ def test_scheduler_starts_soon_and_stops():
     finally:
         scheduler.stop_sync_scheduler()
     assert scheduler.next_sync_at() is None
+
+
+def test_progress_is_reported_after_every_history_page():
+    # The app's first-sync counter reads the run row, so it must move mid-character
+    seen = []
+
+    class Watching(FakeBungie):
+        def get_activity_history(self, mtype, mid, character_id, page=0):
+            if character_id == LIVE_CHAR:
+                with session_scope() as db:
+                    seen.append(db.query(SyncRun).one().activities_added)
+            return super().get_activity_history(mtype, mid, character_id, page)
+
+    fake = Watching(history={LIVE_CHAR: [[activity(1), activity(2)], [activity(3)]]})
+    assert run_sync(fake).activities_added == 3
+    assert seen == [0, 2, 3]

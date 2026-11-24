@@ -48,6 +48,21 @@ def _load_seen(level: int, bond_levels: dict[str, int]) -> dict:
     return seen
 
 
+def settle_after_history_change(db: Session) -> None:
+    # Switching history mode moves the level and seals in one jump. Down (start fresh):
+    # the seen level drops with it and lost seals are forgotten, so earning them back
+    # celebrates. Up (import history): celebrated once, like any level-up.
+    key = _seen_key()
+    seen = get_preference(key) if key else None
+    if seen is None:
+        return
+    level, _, _ = current_state(db)
+    seen["level"] = min(seen["level"], level)
+    complete = {s["id"] for s in seal_views(db) if s["complete"]}
+    seen["seals"] = sorted(set(seen.get("seals", [])) & complete)
+    set_preference(key, seen)
+
+
 def pending(db: Session) -> dict:
     level, all_bonds, _ = current_state(db)
     seen = _load_seen(level, _bond_levels(all_bonds))

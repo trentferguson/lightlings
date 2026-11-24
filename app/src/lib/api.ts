@@ -178,6 +178,24 @@ export type Summary = {
   account_name: string | null;
   last_synced_at: string | null;
   title: TitleInfo | null;
+  // null until chosen in onboarding
+  history_mode: HistoryMode | null;
+};
+
+// full: your Destiny history counts. fresh: only what you do from signing up on.
+export type HistoryMode = 'full' | 'fresh';
+
+export type HistoryStart = {
+  level: number;
+  completions: number;
+  companions: number;
+  habitats: number;
+};
+
+export type HistoryView = {
+  mode: HistoryMode | null;
+  // Where each choice would start you right now (null from historyMode)
+  preview: Record<HistoryMode, HistoryStart> | null;
 };
 
 export type MatchChanges = { added: string[]; removed: string[]; updated: string[] };
@@ -672,6 +690,15 @@ export const api = {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ timezone }),
+    }),
+  history: () => request<HistoryView>('/api/settings/history'),
+  // Just the mode, quickly: asked on every launch, and it holds the splash screen
+  historyMode: () => request<HistoryView>('/api/settings/history?preview=false', {}, 5_000),
+  setHistory: (mode: HistoryMode) =>
+    request<HistoryView>('/api/settings/history', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
     }),
   companions: () => request<CompanionsResponse>('/api/companions'),
   bounties: () => request<BountiesResponse>('/api/bounties'),

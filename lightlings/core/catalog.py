@@ -36,12 +36,21 @@ CATALOG_HASH_KEY = "catalog_hash"
 
 # Part of the hash: bump it when write_catalog() starts writing rows differently, so
 # every database rewrites its catalog even though the YAML didn't change
-CATALOG_FORMAT = 1
+CATALOG_FORMAT = 2
+
+
+class RunRuleDef(BaseModel):
+    # How a run earns this variant in fresh mode. The runs come from the `of` variant's
+    # activity hashes, or the item's `activities:` when that goal is a triumph.
+    of: str | None = None
+    solo: bool = False
+    flawless: bool = False
 
 
 class VariantDef(BaseModel):
     xp: int
     implies: list[str] = []
+    run: RunRuleDef | None = None
 
 
 class GoalDef(BaseModel):
@@ -62,6 +71,9 @@ class ItemDef(BaseModel):
     expansion: str | None = None
     location: str | None = None
     available: bool = True
+    # The activity's hashes, for triumph-only content: fresh mode detects its goals from
+    # runs (see RunRuleDef)
+    activities: list[int] | None = None
     # A null goal (e.g. `legendary:`) is a manual-only goal. Parents like campaigns
     # usually have no goals of their own - their missions do.
     goals: dict[str, GoalDef | None] = {}
@@ -139,6 +151,8 @@ def _parse_file(
         unknown = set(v.implies) - variants.keys()
         if unknown:
             raise ValueError(f"{path.name}: variant '{name}' implies unknown {sorted(unknown)}")
+        if v.run and v.run.of is not None and v.run.of not in variants:
+            raise ValueError(f"{path.name}: variant '{name}' runs of unknown '{v.run.of}'")
 
     def check_variants(item: ItemDef) -> None:
         unknown = set(item.goals) - variants.keys()
@@ -185,6 +199,16 @@ def _build_goals(
         else:
             verify_method = None
 
+        # Only triumph goals: activity goals are runs already, and a manual-only goal
+        # shouldn't verify itself in fresh mode but not in full
+        run_check = None
+        rule = variants[variant].run
+        if rule is not None and verify_method == "record":
+            source = item.goals.get(rule.of) if rule.of else None
+            hashes = (source.activity if source else None) or item.activities
+            if hashes:
+                run_check = {"hashes": hashes, "solo": rule.solo, "flawless": rule.flawless}
+
         goals.append(
             {
                 "id": f"{item.id}:{variant}",
@@ -196,6 +220,7 @@ def _build_goals(
                 "verify_method": verify_method,
                 "record_hash": goal_def.record,
                 "activity_hashes": goal_def.activity,
+                "run_check": run_check,
             }
         )
     return goals
