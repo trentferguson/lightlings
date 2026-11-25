@@ -85,7 +85,11 @@ One-time setup:
 
 ## Restoring
 
-Stop what writes first: `sudo docker compose stop app litestream backup`.
+**Drill** (touches nothing live): `sudo sh restore-drill.sh` restores `shared.sqlite` and a
+user's newest snapshot into scratch files and compares them with the live ones. Worth
+rerunning after any change to the backups.
+
+For real: stop what writes first: `sudo docker compose stop app litestream backup`.
 
 - **`shared.sqlite`** (users, sessions), from Litestream:
   ```bash
