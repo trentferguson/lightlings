@@ -16,6 +16,7 @@ on:
       - '**.md'
       - 'app/**'      # the Expo app isn't in the image
       - 'docs/**'
+      - 'deploy/**'  # server config, not part of the image
   workflow_dispatch:  # Allow manual triggering
 
 permissions:

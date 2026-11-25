@@ -1,0 +1,108 @@
+# Production (hosted mode) on one server: the API behind Caddy, plus backups to R2.
+# Lives in /opt/lightlings next to .env, Caddyfile and litestream.yml (see README.md).
+# Run it through deploy.sh, which pins the image tag; a bare `docker compose up -d` uses
+# LL_IMAGE_TAG from .env, or latest.
+name: lightlings
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  app:
+    image: trentferguson/lightlings:${LL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    # Listed one by one instead of env_file, so the R2 keys never reach the app
+    environment:
+      LL_MODE: hosted
+      LL_DATA_DIR: /data
+      LL_CONTENT_DIR: /app/content
+      LL_BUNGIE_API_KEY: ${LL_BUNGIE_API_KEY:?set in .env}
+      LL_BUNGIE_CLIENT_ID: ${LL_BUNGIE_CLIENT_ID:?set in .env}
+      LL_BUNGIE_CLIENT_SECRET: ${LL_BUNGIE_CLIENT_SECRET:?set in .env}
+      LL_TOKEN_KEY: ${LL_TOKEN_KEY:?set in .env}
+      LL_APP_SCHEME: ${LL_APP_SCHEME:-lightlings}
+      LL_SYNC_INTERVAL_MINUTES: ${LL_SYNC_INTERVAL_MINUTES:-15}
+      LL_BUNGIE_RATE: ${LL_BUNGIE_RATE:-10}
+      LL_LOG_LEVEL: ${LL_LOG_LEVEL:-INFO}
+      # Only Caddy can reach the app (no published port), so its X-Forwarded-For is trusted
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    logging: *logging
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      LL_DOMAIN: ${LL_DOMAIN:?set in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    logging: *logging
+
+  # shared.sqlite (users, sessions) streamed to R2 as it changes
+  litestream:
+    image: litestream/litestream:0.3.13
+    restart: unless-stopped
+    command: replicate
+    # The app's uid: a checkpoint run as root would leave a -shm file the app can't open
+    user: "1000:1000"
+    environment:
+      LL_R2_ENDPOINT: ${LL_R2_ENDPOINT:?set in .env}
+      LL_R2_BUCKET: ${LL_R2_BUCKET:?set in .env}
+      LL_R2_ACCESS_KEY_ID: ${LL_R2_ACCESS_KEY_ID:?set in .env}
+      LL_R2_SECRET_ACCESS_KEY: ${LL_R2_SECRET_ACCESS_KEY:?set in .env}
+    volumes:
+      - ./data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    depends_on:
+      - app
+    logging: *logging
+
+  # Every user's file copied to R2 every few hours (backup/snapshot.sh)
+  backup:
+    build: ./backup
+    image: lightlings-backup
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      LL_SNAPSHOT_HOURS: ${LL_SNAPSHOT_HOURS:-6}
+      LL_R2_BUCKET: ${LL_R2_BUCKET:?set in .env}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ENDPOINT: ${LL_R2_ENDPOINT:?set in .env}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${LL_R2_ACCESS_KEY_ID:?set in .env}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${LL_R2_SECRET_ACCESS_KEY:?set in .env}
+      # The key is limited to one bucket, so it can't list or create buckets
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      # Unhealthy when no run has finished cleanly for an interval plus an hour
+      test: ["CMD-SHELL", "find /data/.snapshots/last_ok -mmin -$$(( (LL_SNAPSHOT_HOURS + 1) * 60 )) | grep -q ."]
+      interval: 10m
+      start_period: 15m
+    depends_on:
+      - app
+    logging: *logging
+
+volumes:
+  # Caddy's certificates and ACME account; losing them only means fetching new ones
+  caddy_data:
+  caddy_config:

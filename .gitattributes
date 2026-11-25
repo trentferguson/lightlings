@@ -1,0 +1,2 @@
+# The deploy files run on Linux; CRLF line endings break the shell scripts there
+deploy/** text eol=lf

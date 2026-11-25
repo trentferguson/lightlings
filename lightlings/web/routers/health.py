@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import func, text
@@ -105,15 +105,20 @@ def root_redirect() -> RedirectResponse:
 
 
 @router.get("/health", response_model=HealthResponse)
-def health_check() -> HealthResponse:
+def health_check(response: Response) -> HealthResponse:
     hosted = load_config().hosted
     components = {
         "database": _check_shared_database() if hosted else _check_database(),
         "bungie": _check_bungie(),
         "scheduler": _check_scheduler(),
     }
+    ok = all(c.ok for c in components.values())
+    if hosted and not ok:
+        # So Docker's healthcheck, deploy.sh's rollback and uptime monitors see it. Self-host
+        # stays 200: the app reads `mode` from here even when the server is half set up.
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthResponse(
-        ok=all(c.ok for c in components.values()),
+        ok=ok,
         mode="hosted" if hosted else "selfhost",
         components=components,
     )
