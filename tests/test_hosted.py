@@ -167,12 +167,26 @@ def test_hosted_requests_only_ever_see_their_own_user(hosted, tmp_path):
                           headers={"Authorization": "Bearer nope"}).status_code == 401
 
         # Health reads no user's file; Swagger isn't served
-        health = client.get("/api/health").json()
+        response = client.get("/api/health")
+        health = response.json()
+        assert response.status_code == 200
         assert health["mode"] == "hosted"
         assert health["components"]["database"] == {"ok": True, "error": None,
                                                     "details": None}
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404
+
+
+def test_hosted_health_fails_loudly_so_a_bad_deploy_rolls_back(hosted, monkeypatch):
+    from lightlings.web.routers import health
+
+    monkeypatch.setattr(health, "_check_shared_database",
+                        lambda: health.HealthComponent(ok=False, error="database error"))
+    with TestClient(create_app()) as client:
+        response = client.get("/api/health")
+        assert response.status_code == 503
+        assert response.json()["ok"] is False
+        assert response.json()["mode"] == "hosted"
 
 
 def test_hosted_logs_say_whose_work_it_was():
