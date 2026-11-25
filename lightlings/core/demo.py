@@ -176,6 +176,8 @@ def seed_demo(seed: int = 7) -> dict:
             refresh_expires_at=None,
             last_synced_at=now - timedelta(minutes=5),
             tracking_started_at=tracking_start,
+            # Already onboarded: a null mode sends the app to onboarding, whose sync can't run
+            history_mode="full",
         ))
         db.add(Character(character_id=DEMO_CHARACTER_ID, class_type=1, light=280,
                          deleted=False, date_last_played=now, history_backfilled=True))

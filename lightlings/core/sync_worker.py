@@ -9,7 +9,7 @@ from datetime import timedelta
 from .config import load_config
 from .db import SyncRun, current_user_id, session_scope, user_context, utcnow
 from .integrations.bungie_client import BungieAPIError, BungieAuthError
-from .sync import PendingSync, SyncInProgressError, begin_sync, continue_sync
+from .sync import PendingSync, SyncDisabledError, SyncInProgressError, begin_sync, continue_sync
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,7 @@ def start_sync_now() -> SyncStart:
     # In the current user's context (the web request's)
     with session_scope() as db:
         last = db.query(SyncRun).order_by(SyncRun.id.desc()).first()
+        last_id = last.id if last is not None else None
         if (
             last is not None
             and last.status in ("success", "partial")
@@ -70,6 +71,11 @@ def start_sync_now() -> SyncStart:
         if exc.run_id is not None:
             return SyncStart(exc.run_id, started=False)
         raise
+    except SyncDisabledError:
+        # Demo: nothing to fetch, so the last run stands in and the app's sync just finishes
+        if last_id is None:
+            raise
+        return SyncStart(last_id, started=False)
     future = pool("now").submit(finish_in_background, current_user_id(), pending)
     return SyncStart(pending.result.run_id, started=True, future=future)
 

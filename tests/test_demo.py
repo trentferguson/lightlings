@@ -54,3 +54,21 @@ def test_simulated_runs_earn_bond_and_complete_goals():
         assert run.period + timedelta(seconds=run.time_played_seconds) <= utcnow()
 
     assert simulate_run("crucible")["bond_award"] is None  # untracked: earns nothing
+
+
+def test_syncing_the_demo_returns_the_last_run_instead_of_failing():
+    from fastapi.testclient import TestClient
+
+    from lightlings.core.db import SyncRun
+    from lightlings.web.app import app
+
+    link_account(membership_id=DEMO_MEMBERSHIP_ID)
+    with session_scope() as db:
+        db.add(SyncRun(started_at=utcnow(), finished_at=utcnow() - timedelta(hours=1),
+                       status="success", first_sync=True))
+
+    with TestClient(app) as client:
+        response = client.post("/api/sync")
+    assert response.status_code == 200
+    assert response.json()["started"] is False
+    assert response.json()["run"]["status"] == "success"
