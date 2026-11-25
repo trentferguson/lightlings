@@ -66,8 +66,10 @@ lines:
     - "The omens said no. You did {goal} anyway. Rude to the omens."
   personal_best:
     - "A new best on {activity}. I predicted the opposite. As usual."
+    - "Faster than the impending darkness."
   solo_deathless:
     - "{activity}, solo, no deaths. My prophecy of doom is in shambles."
+    - "I'd already written your eulogy. Shame to waste it"
   solo:
     - "Just us in {activity}. I sensed great peril. It sensed us first."
   deathless:
@@ -77,6 +79,7 @@ lines:
     - "We survived {activity}. Against all my predictions. Again."
   wish_ready:
     - "My wish came true. A sign! Of what, I'm still deciding."
+    - "Grant my wish or risk great doom!"
   friend_away:
     - "{friend} is away. I foresee their return. Eventually. Probably."
   idle:
@@ -84,6 +87,8 @@ lines:
     - "I sense doom. I always sense doom. It's never doom."
     - "Beware the ides of reset day."
     - "I've been staring ominously for an hour. Nobody noticed."
+    - "\"Last run\" you said. I've seen the future- it's not."
+    - "No relation to that Hunter. Different Crow. Better feathers."
   pet:
     - "...an omen of good fortune. Continue."
     - "Don't tell anyone about this. They'd lose all fear of me."
@@ -91,3 +96,4 @@ lines:
   asleep:
     - "Caw... I wasn't sleeping. I was foreseeing."
     - "Zzz... doom... looming... any minute... zzz"
+    - "Zzz... the end is nigh... after breakfast..."

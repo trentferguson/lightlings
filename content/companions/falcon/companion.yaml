@@ -92,11 +92,14 @@ lines:
     - "Solo through {activity}. No backup. That's discipline."
   deathless:
     - "Not one death in {activity}. That's how we train."
+    - "How we managed that is on a need-to-know basis. Nice work."
   run:
     - "{activity}. Next time, faster."
     - "{activity} done. Hydrate. Then we go again."
+    - "Solid training exercise. Never be unprepared."
   wish_ready:
     - "My wish came true. Collect it, Guardian. On the double."
+    - "Attention! You will grant my wish. No questions asked."
   friend_away:
     - "{friend} is on assignment. Their bunk had better be made."
   idle:
@@ -112,4 +115,3 @@ lines:
     - "At ease. ...Okay, at MORE ease."
   asleep:
     - "Zzz... diving... diving..."
-    - "Zzz... lights out... reveille at 0600..."

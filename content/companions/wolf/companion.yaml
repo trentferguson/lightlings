@@ -58,6 +58,7 @@ lines:
     - "{goal}! *dramatic howl* ...I mean. Nice work."
   personal_best:
     - "A new best on {activity}. Swift as the wind. Like me."
+    - "At least you didn't slow me down...this time."
   solo_deathless:
     - "Alone. Unbroken. {activity} feared us both."
   solo:
@@ -69,6 +70,7 @@ lines:
     - "We survived {activity}. The wolf always survives."
   wish_ready:
     - "My wish came true. I pretend not to care. I care."
+    - "Grant my wish- or don't. I need no one."
   friend_away:
     - "{friend} is gone. Good. Peace and quiet. ...When are they back?"
   idle:

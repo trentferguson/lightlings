@@ -107,6 +107,7 @@ lines:
     - "Did {activity} drop anything good? Was it me? Was it another me?"
     - "{activity}. Every run's a pull of the lever."
     - "Just one more {activity}. Then we'll stop. Probably."
+    - "{activity} done. Did it drop? Was it Exotic?"
   wish_ready:
     - "My wish came true! Told you today was a lucky day."
   friend_away:
@@ -122,6 +123,7 @@ lines:
     - "*sparkles*"
     - "Rolled a perfect pet!"
     - "Lucky rub! Now we'll get a drop for sure."
+    - "*rattles* Careful! You'll decrypt me."
   asleep:
     - "Zzz... masterwork... god roll..."
     - "Zzz... one more pull... the jackpot..."

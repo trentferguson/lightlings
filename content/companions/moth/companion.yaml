@@ -58,6 +58,7 @@ lines:
     - "You did it... {goal}! I... I'm really proud of you."
   personal_best:
     - "That was so fast... {activity} went by in a blink."
+    - "That was quick! My heart was fluttering!"
   solo_deathless:
     - "Just us, and you never fell... {activity} felt safe."
   solo:
@@ -69,6 +70,7 @@ lines:
     - "I liked {activity}. The lights in there were pretty."
   wish_ready:
     - "Oh... it came true. Could I... have it? Only if it's okay."
+    - "Maybe you could grant my wish? Ya know...when it's convenient"
   friend_away:
     - "{friend} is away... it's very quiet without them."
   idle:
