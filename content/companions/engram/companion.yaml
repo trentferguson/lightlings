@@ -5,7 +5,7 @@
 
 
 name: Engram
-unlock_level: 10
+unlock_level: 1
 frame_size: [64, 64]
 frames: [idle, idle, blink, hop]
 

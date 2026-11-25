@@ -174,7 +174,7 @@ def test_switching_modes_rematches_settles_celebrations_and_follows_the_companio
     with session_scope() as db:
         preview = history_preview(db)
         full_level = preview["full"]["level"]
-        assert full_level >= 10  # engram's unlock level
+        assert full_level >= 8  # crow's unlock level
         assert preview["full"]["completions"] == 12
         assert (preview["fresh"]["level"], preview["fresh"]["completions"]) == (1, 0)
         assert preview["fresh"]["companions"] < preview["full"]["companions"]
@@ -182,7 +182,7 @@ def test_switching_modes_rematches_settles_celebrations_and_follows_the_companio
     # Celebrated at the full level, with a companion that fresh mode locks
     set_preference("celebrations_seen:500", {"level": full_level, "bond": {}, "bounties": {},
                                              "seals": ["not-a-real-seal"]})
-    set_preference("active_companion", {"companion_id": "engram", "variant_id": "original"})
+    set_preference("active_companion", {"companion_id": "crow", "variant_id": "original"})
 
     set_history_mode("fresh")
     assert completed() == {}

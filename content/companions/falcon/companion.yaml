@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Falcon
-unlock_level: 5   # TEMP for testing - set back to 30
+unlock_level: 15
 frame_size: [64, 64]
 frames: [idle, idle, blink, hop, happy]
 

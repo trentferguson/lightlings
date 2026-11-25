@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Robot Puppy
-unlock_level: 1   # TEMP for testing - set back to 35
+unlock_level: 22
 frame_size: [64, 64]
 frames: [idle, idle, blink]
 

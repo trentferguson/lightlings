@@ -64,8 +64,18 @@ sudo docker compose logs -f app     # app logs ([user] = first 8 characters of t
 sudo docker compose logs backup     # one line per snapshot run
 ```
 
-Changed a file in this folder? Copy it over again (step 1), then `sudo docker compose up -d`
-(add `--build` if `backup/` changed). `deploy.sh` and `setup.sh` must stay owned by root.
+Changed a file in this folder? Root login is off after setup, so copy it through `/tmp` as
+`ops` (from the repo root):
+```bash
+scp deploy/docker-compose.yml ops@api.lightlings.app:/tmp/
+```
+then on the server:
+```bash
+sudo install -o root -g root -m 644 /tmp/docker-compose.yml /opt/lightlings/ && rm /tmp/docker-compose.yml
+sudo docker compose up -d           # add --build if backup/ changed
+```
+Scripts (`deploy.sh`, `setup.sh`, `restore-drill.sh`) need `-m 755` instead, and must stay
+owned by root.
 
 ## Deploys from GitHub
 

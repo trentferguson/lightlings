@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Wolf
-unlock_level: 1   # TEMP for testing - set back to 45
+unlock_level: 40
 frame_size: [64, 64]
 # Breathes for a while, then two quick tail flicks:
 #   rest, bob, rest, bob, | tail half up, up, half up, rest, half up, up, half up | blink

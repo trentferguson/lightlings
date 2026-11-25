@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Moth
-unlock_level: 1   # TEMP for testing - set back to 40
+unlock_level: 30
 frame_size: [64, 64]
 frames: [idle, idle, idle, idle, blink]   # wings down, half up, up, half up; blink
 idle_ms: 150   # a quick flutter: one flap every 0.6s

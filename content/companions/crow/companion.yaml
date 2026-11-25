@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Crow
-unlock_level: 20
+unlock_level: 8
 frame_size: [64, 64]
 frames: [idle, idle, blink]
 
