@@ -17,6 +17,7 @@ import { Colors } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
 import {
   api,
+  type BondUp,
   type CompanionsResponse,
   type Expedition,
   type ExpeditionsResponse,
@@ -39,9 +40,11 @@ export default function ExpeditionsScreen() {
   const data = useApiData(fetchData);
   const [now, setNow] = useState(() => new Date());
   const [collectingId, setCollectingId] = useState<number | null>(null);
-  const [report, setReport] = useState<{ expedition: Expedition; friendshipUps: Friendship[] } | null>(
-    null,
-  );
+  const [report, setReport] = useState<{
+    expedition: Expedition;
+    friendshipUps: Friendship[];
+    bondUps: BondUp[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,7 +76,11 @@ export default function ExpeditionsScreen() {
           ? Haptics.NotificationFeedbackType.Success
           : Haptics.NotificationFeedbackType.Warning,
       );
-      setReport({ expedition: result.expedition, friendshipUps: result.friendship_ups ?? [] });
+      setReport({
+        expedition: result.expedition,
+        friendshipUps: result.friendship_ups ?? [],
+        bondUps: result.bond_ups ?? [],
+      });
       await data.reloadQuietly();
       requestCelebrationCheck();
     } catch (e) {
@@ -115,6 +122,7 @@ export default function ExpeditionsScreen() {
           expedition={report.expedition}
           team={teamOf(report.expedition.companion_ids)}
           friendshipUps={report.friendshipUps}
+          bondUps={report.bondUps}
           onDismiss={() => setReport(null)}
         />
       )}

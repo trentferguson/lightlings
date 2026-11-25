@@ -665,18 +665,22 @@ export type ExpeditionCollectResponse = {
   bond_before: Record<string, Bond>;
   bond_after: Record<string, Bond>;
   friendship_ups: Friendship[];
+  // Shown in the report and already marked seen, so no popup follows
+  bond_ups: BondUp[];
+};
+
+export type BondUp = {
+  companion_id: string;
+  companion_name: string;
+  from_level: number;
+  to_level: number;
+  variants_unlocked: { id: string; name: string }[];
 };
 
 export type Celebrations = {
   completions: FeedItem[];
   bounties_ready: { id: string; name: string; bond_xp: number }[];
-  bond_ups: {
-    companion_id: string;
-    companion_name: string;
-    from_level: number;
-    to_level: number;
-    variants_unlocked: { id: string; name: string }[];
-  }[];
+  bond_ups: BondUp[];
   level_up: { from_level: number; to_level: number } | null;
   companions_unlocked: { id: string; name: string; unlock_level: number }[];
   seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon }[];

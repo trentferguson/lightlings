@@ -20,7 +20,9 @@ import Animated, {
   ZoomIn,
 } from 'react-native-reanimated';
 
+import { MAX_BOND } from '@/components/bond-hearts';
 import { Companion } from '@/components/companion';
+import { CompanionPortrait } from '@/components/companion-portrait';
 import { SceneSky, TrailDots } from '@/components/expedition-scene';
 import { FriendshipUp, pairNames } from '@/components/friendship';
 import { RaidReport, RaidScene, raidSummary } from '@/components/raid';
@@ -36,6 +38,7 @@ import { PixelPerk } from '@/components/ui/pixel-perk';
 import { Tag } from '@/components/ui/tag';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type {
+  BondUp,
   CompanionData,
   Expedition,
   ExpeditionLoot,
@@ -496,15 +499,73 @@ function LootReveal({ loot }: { loot: ExpeditionLoot }) {
 }
 
 
+// Who on the fireteam levelled up, in one block - the report shows it instead of a popup
+// per companion
+function BondUps({ ups, team }: { ups: BondUp[]; team: CompanionData[] }) {
+  const byId = new Map(team.map((c) => [c.id, c]));
+  return (
+    <View style={styles.bondUps}>
+      <View style={styles.bondUpsTitle}>
+        <PixelHeart fill={1} scale={2} />
+        <ThemedText type="smallBold" themeColor="bond">
+          Bond up
+        </ThemedText>
+      </View>
+      {ups.map((up) => {
+        const companion = byId.get(up.companion_id);
+        const colors = up.variants_unlocked;
+        // Wearing the color it just unlocked, like the Bond-up popup did
+        const look = colors[0]?.id ?? companion?.look;
+        return (
+          <View key={up.companion_id} style={styles.bondUpRow}>
+            <View style={styles.bondUpPortrait}>
+              {companion && (
+                <CompanionPortrait
+                  companion={companion}
+                  variant={companion.variants.find((v) => v.id === look)}
+                  size={28}
+                />
+              )}
+            </View>
+            <View style={styles.grow}>
+              <View style={styles.bondUpLine}>
+                <ThemedText type="smallBold" style={styles.grow} numberOfLines={1}>
+                  {up.companion_name} · Bond {up.to_level}
+                </ThemedText>
+                <View
+                  style={styles.bondUpHearts}
+                  accessible
+                  accessibilityLabel={`Bond level ${up.to_level} of ${MAX_BOND}`}>
+                  {Array.from({ length: MAX_BOND }, (_, i) => (
+                    <PixelHeart key={i} fill={i < up.to_level ? 1 : 0} scale={1} />
+                  ))}
+                </View>
+              </View>
+              {colors.length > 0 && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {colors.length > 1 ? 'New colors: ' : 'New color: '}
+                  <ThemedText type="smallBold">{colors.map((c) => c.name).join(', ')}</ThemedText>
+                </ThemedText>
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export function ReportCard({
   expedition,
   team,
   friendshipUps = [],
+  bondUps = [],
   onDismiss,
 }: {
   expedition: Expedition;
   team: CompanionData[];
   friendshipUps?: Friendship[];
+  bondUps?: BondUp[];
   onDismiss: () => void;
 }) {
   const names = new Map(team.map((c) => [c.id, c.name]));
@@ -557,6 +618,8 @@ export function ReportCard({
 
         {expedition.loot && <LootReveal loot={expedition.loot} />}
 
+        {bondUps.length > 0 && <BondUps ups={bondUps} team={team} />}
+
         {friendshipUps.map((f) => (
           <FriendshipUp
             key={f.companion_ids.join('+')}
@@ -588,6 +651,28 @@ const styles = StyleSheet.create({
   card: { gap: Spacing.three },
   backCard: { borderColor: `${Colors.accent}66` },
   reportCard: { borderColor: `${Colors.accent}66` },
+  grow: { flex: 1 },
+
+  bondUps: {
+    gap: Spacing.two + 2,
+    padding: Spacing.three - 4,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: `${Colors.bond}66`,
+    backgroundColor: `${Colors.bond}0F`,
+  },
+  bondUpsTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  bondUpRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 },
+  bondUpPortrait: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bondUpLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  bondUpHearts: { flexDirection: 'row', gap: 2 },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three - 4 },
   tile: {

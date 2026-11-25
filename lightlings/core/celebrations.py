@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .bond import BondInfo
 from .bounties import bounty_views, get_pool
 from .companion_state import current_state
-from .companions import display_name, get_companions
+from .companions import Companion, display_name, get_companions
 from .db.account import get_account
 from .db.preferences import get_preference, set_preference
 from .progress import mark_seen, recent_feed
@@ -63,6 +63,51 @@ def settle_after_history_change(db: Session) -> None:
     set_preference(key, seen)
 
 
+def _bond_up(companion: Companion, bond: BondInfo, before: int) -> dict:
+    return {
+        "companion_id": companion.id,
+        "companion_name": display_name(companion),
+        "from_level": before,
+        "to_level": bond.level,
+        # Colors this Bond-up unlocked (only on the first climb - after a prestige they're
+        # all unlocked already)
+        "variants_unlocked": [
+            {"id": v.id, "name": v.name}
+            for v in companion.variants
+            if bond.prestige == 0 and before < v.bond_level <= bond.level
+        ],
+    }
+
+
+def settle_report_bond_ups(
+    db: Session, companion_ids: list[str], before: dict[str, BondInfo]
+) -> list[dict]:
+    # An expedition report shows its fireteam's Bond-ups itself, so they're marked seen
+    # here instead of each getting a popup. Counted from the last level the player saw,
+    # so an uncelebrated Bond-up from a run folds into the report too.
+    level, all_bonds, _ = current_state(db)
+    key = _seen_key()
+    stored = get_preference(key) if key else None
+    seen = _load_seen(level, _bond_levels(all_bonds))
+    by_id = {c.id: c for c in get_companions()}
+    ups = []
+    for companion_id in companion_ids:
+        companion = by_id.get(companion_id)
+        bond, was = all_bonds.get(companion_id), before.get(companion_id)
+        if companion is None or bond is None or was is None:
+            continue
+        bond_key = _bond_key(companion_id, bond.prestige)
+        from_level = was.level
+        if stored is not None and was.prestige == bond.prestige:
+            from_level = min(from_level, seen["bond"].get(bond_key, 1))
+        if bond.level > from_level:
+            ups.append(_bond_up(companion, bond, from_level))
+            seen["bond"][bond_key] = max(seen["bond"].get(bond_key, 1), bond.level)
+    if key and ups:
+        set_preference(key, seen)
+    return ups
+
+
 def pending(db: Session) -> dict:
     level, all_bonds, _ = current_state(db)
     seen = _load_seen(level, _bond_levels(all_bonds))
@@ -83,21 +128,8 @@ def pending(db: Session) -> dict:
         if bond is None:
             continue
         before = seen["bond"].get(_bond_key(companion.id, bond.prestige), 1)
-        after = bond.level
-        if after > before:
-            bond_ups.append({
-                "companion_id": companion.id,
-                "companion_name": display_name(companion),
-                "from_level": before,
-                "to_level": after,
-                # Colors this Bond-up unlocked (only on the first climb - after a prestige they're
-                # all unlocked already)
-                "variants_unlocked": [
-                    {"id": v.id, "name": v.name}
-                    for v in companion.variants
-                    if bond.prestige == 0 and before < v.bond_level <= after
-                ],
-            })
+        if bond.level > before:
+            bond_ups.append(_bond_up(companion, bond, before))
 
     # Completed seals not celebrated yet. Seals that were already complete when this
     # arrived celebrate too - finding out you've already earned one is half the fun.

@@ -1085,5 +1085,12 @@ def test_raid_api():
         assert board_now["raid"]["result"] == "cleared"
         [back] = board_now["expeditions"]
         assert back["raid"]["cleared"] == back["raid"]["total"]
+        assert client.get("/api/celebrations").json()["bond_ups"] == []  # starts the markers
         collected = client.post(f"/api/expeditions/{back['id']}/collect").json()
         assert collected["expedition"]["raid"]["encounters"][-1]["line"]
+        # 480 Bond levels both up; the report shows it, so no popup follows
+        ups = {u["companion_id"]: u for u in collected["bond_ups"]}
+        assert set(ups) == {"crow", "engram"}
+        assert all(u["to_level"] == collected["bond_after"][cid]["level"] > u["from_level"]
+                   for cid, u in ups.items())
+        assert client.get("/api/celebrations").json()["bond_ups"] == []

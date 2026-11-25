@@ -447,6 +447,8 @@ class ExpeditionCollectResponse(BaseModel):
     bond_before: dict[str, BondInfoView]
     bond_after: dict[str, BondInfoView]
     friendship_ups: list[FriendshipView] = []
+    # Shown in the report and already marked seen, so no popup follows
+    bond_ups: list[BondUp] = []
 
 
 class ReadyBounty(BaseModel):
