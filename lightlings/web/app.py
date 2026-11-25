@@ -25,6 +25,7 @@ from lightlings.core.sync_worker import shutdown_pools
 from lightlings.core.trinkets import load_trinkets
 from lightlings.core.triumphs import load_seals
 from lightlings.core.wishes import load_wishes
+from lightlings.web.app_version import add_version_gate
 from lightlings.web.deps import local_database, user_database
 from lightlings.web.routers import (
     auth_router,
@@ -117,6 +118,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
         {"docs_url": None, "redoc_url": None, "openapi_url": None} if config.hosted else {}
     )
     app = FastAPI(title="Lightlings API", lifespan=lifespan, **docs)
+
+    # Before CORS, so CORS wraps it and the web preview can read the 426 too
+    if config.min_app_version:
+        try:
+            add_version_gate(app, config.min_app_version, config.app_update_url)
+        except ValueError as exc:
+            raise StartupError(str(exc)) from None
 
     # Lets the Expo web preview (a browser page on localhost:8081) call the API. The
     # phone app doesn't need this - only browsers enforce CORS. Limited to localhost

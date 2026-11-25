@@ -1,5 +1,6 @@
 // Thin client for the Lightlings backend.
 // Response types mirror lightlings/web/schemas.py.
+import { APP_VERSION, requireUpdate } from '@/lib/app-version';
 import { clearSession, sessionToken } from '@/lib/session';
 
 // Must be referenced with dot notation so Expo can inline it at build time
@@ -19,6 +20,11 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+// No answer, or the server's broken (5xx): what "Can't reach Lightlings" is for
+export function serverUnreachable(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === undefined || err.status >= 500);
 }
 
 export function apiUrl(): string | undefined {
@@ -46,12 +52,13 @@ export async function request<T>(
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
+        'X-App-Version': APP_VERSION,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
   } catch {
-    throw new ApiError(`Can't reach the backend at ${API_URL}`);
+    throw new ApiError("Can't reach Lightlings. Check your connection and try again.");
   } finally {
     clearTimeout(timer);
   }
@@ -60,6 +67,9 @@ export async function request<T>(
   if (resp.status === 401 && session && session === sessionToken()) {
     // Expired or signed out elsewhere: back to the sign-in screen
     await clearSession();
+  }
+  if (resp.status === 426 && body?.detail?.code === 'update_required') {
+    requireUpdate(body.detail.update_url ?? null);
   }
   if (!resp.ok) {
     // FastAPI errors are {"detail": "..."} or {"detail": {"code", "message"}}
