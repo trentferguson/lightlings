@@ -78,7 +78,7 @@ def finish_deletion(user_id: str, wait: timedelta = WAIT_FOR_SYNC) -> bool:
             # the daily cleanup tries again
             file.unlink(missing_ok=True)
 
-    # (Phase D: delete their backup objects here)
+    # Their R2 backups aren't deleted here: they expire within 30 days (deploy/README.md)
 
     with shared_session_scope() as db:
         user = db.get(User, user_id)

@@ -1,0 +1,15 @@
+# Streams shared.sqlite (users and sessions) to R2. Values come from the container's
+# environment (docker-compose.yml). User files are covered by the backup service instead.
+dbs:
+  - path: /data/shared.sqlite
+    replicas:
+      - type: s3
+        endpoint: ${LL_R2_ENDPOINT}
+        region: auto
+        bucket: ${LL_R2_BUCKET}
+        path: litestream/shared.sqlite
+        access-key-id: ${LL_R2_ACCESS_KEY_ID}
+        secret-access-key: ${LL_R2_SECRET_ACCESS_KEY}
+        # 30 days, the same as user snapshots: a deleted account leaves the backups by then
+        retention: 720h
+        snapshot-interval: 24h

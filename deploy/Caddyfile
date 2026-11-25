@@ -1,0 +1,15 @@
+# HTTPS for the API: Caddy fetches and renews the certificate itself (LL_DOMAIN's DNS
+# record must point here, unproxied). No `log` block on purpose - access logs would
+# record /auth/* query strings (OAuth codes), which the app's own log already drops.
+{$LL_DOMAIN} {
+	encode zstd gzip
+
+	# The app only ever sends small JSON bodies
+	request_body {
+		max_size 1MB
+	}
+
+	header -Server
+
+	reverse_proxy app:8000
+}
