@@ -1,5 +1,6 @@
 // Hosted servers only: the welcome screen, until you've signed in with Bungie. After
-// that, onboarding (src/app/onboarding/) takes over.
+// that, onboarding (src/app/onboarding/) takes over. A server that doesn't answer gets
+// "Can't reach Lightlings" from the root layout instead.
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -12,7 +13,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { PixelHeart } from '@/components/ui/pixel-heart';
 import { PixelStar } from '@/components/ui/pixel-star';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { initAuth, SignInError, signInWithBungie } from '@/lib/auth';
+import { SignInError, signInWithBungie } from '@/lib/auth';
 import { useAuthStatus } from '@/lib/session';
 
 const MESSAGES: Record<string, string> = {
@@ -28,7 +29,6 @@ export default function SignInScreen() {
   const status = useAuthStatus();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const unreachable = status === 'unreachable';
   // Signed in, and the app is asking the server whether this is a first launch
   const finishing = status === 'signed-in' || status === 'not-needed';
 
@@ -47,35 +47,20 @@ export default function SignInScreen() {
     }
   }
 
-  async function retry() {
-    setBusy(true);
-    await initAuth();
-    setBusy(false);
-  }
-
   return (
     <OnboardingPage
       footer={
-        unreachable ? (
-          <>
+        <>
+          <PillButton label="Sign in with Bungie" onPress={signIn} busy={busy || finishing} />
+          {error && (
             <ThemedText type="small" themeColor="danger" style={styles.center}>
-              {MESSAGES.network}
+              {error}
             </ThemedText>
-            <PillButton label="Try again" onPress={retry} busy={busy} />
-          </>
-        ) : (
-          <>
-            <PillButton label="Sign in with Bungie" onPress={signIn} busy={busy || finishing} />
-            {error && (
-              <ThemedText type="small" themeColor="danger" style={styles.center}>
-                {error}
-              </ThemedText>
-            )}
-            <ThemedText type="small" themeColor="textMuted" style={styles.center}>
-              Lightlings only reads your Destiny activity. Your Bungie password never reaches us.
-            </ThemedText>
-          </>
-        )
+          )}
+          <ThemedText type="small" themeColor="textMuted" style={styles.center}>
+            Lightlings only reads your Destiny activity. Your Bungie password never reaches us.
+          </ThemedText>
+        </>
       }>
       <Speaking line="Oh! A Guardian!" />
 

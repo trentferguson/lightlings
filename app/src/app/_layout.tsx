@@ -13,9 +13,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { CantReach, UpdateRequired } from '@/components/app-gates';
 import { CelebrationHost } from '@/components/celebration-host';
 import { Colors, Fonts } from '@/constants/theme';
 import { api } from '@/lib/api';
+import { useUpdateRequired } from '@/lib/app-version';
 import { initAuth } from '@/lib/auth';
 import { checkOnboarding, resetOnboarding, useOnboardingStatus } from '@/lib/onboarding';
 import { signedInSinceLaunch, useAuthStatus } from '@/lib/session';
@@ -56,6 +58,7 @@ export default function RootLayout() {
   // Hosted servers need a sign-in first; self-hosted ones go straight in
   const inside = auth === 'signed-in' || auth === 'not-needed';
   const onboarding = useOnboardingStatus();
+  const update = useUpdateRequired();
   useEffect(() => {
     if (!inside) {
       resetOnboarding();
@@ -79,56 +82,67 @@ export default function RootLayout() {
   // until the answer comes instead (blanking here would remount the whole navigator).
   if (checking && signedInSinceLaunch()) return null;
   const home = inside && onboarding === 'done';
+  // Only at launch: once you're in, a dropped connection is a message on the screen you're
+  // on, not this. Signed out, it's the health probe that failed; signed in, the first check.
+  const unreachable = auth === 'unreachable' || (inside && onboarding === 'unreachable');
+  const gate = update ? (
+    <UpdateRequired url={update.url} />
+  ) : unreachable ? (
+    <CantReach onRetry={auth === 'unreachable' ? initAuth : checkOnboarding} />
+  ) : null;
 
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style="light" />
+      {/* Stays put when a gate swaps in, so the splash doesn't play again */}
       <AnimatedSplashOverlay />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!inside || checking}>
-          <Stack.Screen name="sign-in" />
-        </Stack.Protected>
-        <Stack.Protected guard={inside && onboarding === 'needed'}>
-          <Stack.Screen name="onboarding" />
-        </Stack.Protected>
-        <Stack.Protected guard={home}>
-          <Stack.Screen name="(tabs)" />
-          {/* Picking a fireteam for an expedition. Standard 'modal' (iOS page sheet) rather than
-              'formSheet': a ScrollView rendered blank inside a detent form sheet in Expo Go. */}
-          <Stack.Screen name="expedition" options={{ presentation: 'modal' }} />
-          {/* The active companion's dressing room - a full page with a header that blends into
-              the page and a cyan "< Home" back button */}
-          <Stack.Screen
-            name="customize"
-            options={{
-              headerShown: true,
-              title: '',
-              headerBackTitle: 'Home',
-              headerStyle: { backgroundColor: Colors.background },
-              headerShadowVisible: false,
-              headerTintColor: Colors.arc,
-              headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
-            }}
-          />
-          <Stack.Screen
-            name="trinkets"
-            options={{
-              headerShown: true,
-              title: '',
-              headerBackTitle: 'Back',
-              headerStyle: { backgroundColor: Colors.background },
-              headerShadowVisible: false,
-              headerTintColor: Colors.arc,
-              headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
-            }}
-          />
-          {/* Its own stack (account, notifications...), each page drawing its own header so
-              the companion's speech bubble can share the back link's row */}
-          <Stack.Screen name="settings" />
-        </Stack.Protected>
-      </Stack>
+      {gate ?? (
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={!inside || checking}>
+            <Stack.Screen name="sign-in" />
+          </Stack.Protected>
+          <Stack.Protected guard={inside && onboarding === 'needed'}>
+            <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          <Stack.Protected guard={home}>
+            <Stack.Screen name="(tabs)" />
+            {/* Picking a fireteam for an expedition. Standard 'modal' (iOS page sheet) rather than
+                'formSheet': a ScrollView rendered blank inside a detent form sheet in Expo Go. */}
+            <Stack.Screen name="expedition" options={{ presentation: 'modal' }} />
+            {/* The active companion's dressing room - a full page with a header that blends into
+                the page and a cyan "< Home" back button */}
+            <Stack.Screen
+              name="customize"
+              options={{
+                headerShown: true,
+                title: '',
+                headerBackTitle: 'Home',
+                headerStyle: { backgroundColor: Colors.background },
+                headerShadowVisible: false,
+                headerTintColor: Colors.arc,
+                headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
+              }}
+            />
+            <Stack.Screen
+              name="trinkets"
+              options={{
+                headerShown: true,
+                title: '',
+                headerBackTitle: 'Back',
+                headerStyle: { backgroundColor: Colors.background },
+                headerShadowVisible: false,
+                headerTintColor: Colors.arc,
+                headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
+              }}
+            />
+            {/* Its own stack (account, notifications...), each page drawing its own header so
+                the companion's speech bubble can share the back link's row */}
+            <Stack.Screen name="settings" />
+          </Stack.Protected>
+        </Stack>
+      )}
       {/* Not during onboarding: the first sync's level and seals would pop up over it */}
-      {home && <CelebrationHost />}
+      {home && !gate && <CelebrationHost />}
     </ThemeProvider>
   );
 }

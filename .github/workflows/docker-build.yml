@@ -17,6 +17,7 @@ on:
       - 'app/**'      # the Expo app isn't in the image
       - 'docs/**'
       - 'deploy/**'  # server config, not part of the image
+      - 'site/**'    # the website, on Cloudflare Pages
   workflow_dispatch:  # Allow manual triggering
 
 permissions:

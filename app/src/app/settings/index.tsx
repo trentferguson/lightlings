@@ -2,6 +2,7 @@
 // that don't exist yet - there so they aren't forgotten.
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
@@ -18,6 +19,7 @@ import { runSync } from '@/lib/sync';
 
 const FALLBACK_LINE = 'Fiddling with the knobs?';
 const VERSION = Constants.expoConfig?.version ?? '-';
+const SITE = 'https://lightlings.app';
 
 export default function SettingsScreen() {
   const hosted = useAuthStatus() === 'signed-in';
@@ -193,12 +195,12 @@ export default function SettingsScreen() {
         <SettingsRow
           icon={{ symbol: { ios: 'questionmark.circle.fill', android: 'help', web: 'help' }, color: Colors.textSecondary }}
           title="Help & feedback"
-          soon
+          onPress={() => WebBrowser.openBrowserAsync(`${SITE}/support`)}
         />
         <SettingsRow
           icon={{ symbol: { ios: 'lock.shield.fill', android: 'shield', web: 'shield' }, color: Colors.textSecondary }}
           title="Privacy"
-          soon
+          onPress={() => WebBrowser.openBrowserAsync(`${SITE}/privacy`)}
         />
         <SettingsRow
           icon={{ symbol: { ios: 'info.circle.fill', android: 'info', web: 'info' }, color: Colors.textSecondary }}
@@ -207,7 +209,9 @@ export default function SettingsScreen() {
         />
       </SettingsGroup>
 
-      <ThemedText style={styles.footer}>{`Lightlings ${VERSION} · Made for Guardians`}</ThemedText>
+      <ThemedText style={styles.footer}>
+        {`Lightlings ${VERSION} · Made for Guardians\nA fan-made app, not affiliated with Bungie`}
+      </ThemedText>
     </SettingsPage>
   );
 }

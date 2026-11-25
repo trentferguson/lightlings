@@ -11,7 +11,7 @@ from lightlings.core.db import BungieAccount, ManualCheck, session_scope, user_c
 from lightlings.core.db.shared import LoginCode, User, shared_session_scope
 from lightlings.core.db.users import user_database_path
 from lightlings.core.integrations.bungie_client import BungieAuthError, TokenSet
-from lightlings.core.logging_config import _HideAuthUrls
+from lightlings.core.logging_config import _HideAuthUrls, _HideClientAddress
 from lightlings.core.matcher import set_manual_check
 from lightlings.web.app import create_app
 
@@ -230,3 +230,8 @@ def test_auth_urls_stay_out_of_the_access_log():
     hide = _HideAuthUrls()
     assert not hide.filter(access_line("/auth/callback?code=secret&state=s"))
     assert hide.filter(access_line("/api/summary"))
+
+    # Hosted logs no IP addresses
+    line = access_line("/api/summary")
+    assert _HideClientAddress().filter(line)
+    assert line.getMessage() == '- - "GET /api/summary HTTP/1.1" 302'

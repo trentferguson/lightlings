@@ -80,6 +80,15 @@ class _HideAuthUrls(logging.Filter):
         return not (len(args) > 2 and str(args[2]).startswith("/auth/"))
 
 
+class _HideClientAddress(logging.Filter):
+    # Hosted: no IP addresses in the logs (the privacy policy says so). Behind Caddy,
+    # uvicorn would print the player's real one.
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and record.args:
+            record.args = ("-", *record.args[1:])
+        return True
+
+
 def setup_logging(
     level: int | str = logging.INFO, reconfigure: bool = False, hosted: bool = False
 ) -> None:
@@ -110,6 +119,8 @@ def setup_logging(
     access = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, _HideAuthUrls) for f in access.filters):
         access.addFilter(_HideAuthUrls())
+    if hosted and not any(isinstance(f, _HideClientAddress) for f in access.filters):
+        access.addFilter(_HideClientAddress())
 
     logging.captureWarnings(True)
     root.debug(

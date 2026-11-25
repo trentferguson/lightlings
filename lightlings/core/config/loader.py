@@ -85,6 +85,8 @@ def load_config(force_reload: bool = False) -> AppConfig:
         token_key=_resolve_env("LL_TOKEN_KEY"),
         app_scheme=_resolve_env("LL_APP_SCHEME") or "lightlings",
         bungie_rate=float(_resolve_env("LL_BUNGIE_RATE") or 10),
+        min_app_version=_resolve_env("LL_MIN_APP_VERSION"),
+        app_update_url=_resolve_env("LL_APP_UPDATE_URL"),
     )
     return _cached_config
 

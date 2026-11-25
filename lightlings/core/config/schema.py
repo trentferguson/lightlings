@@ -51,6 +51,10 @@ class AppConfig(BaseModel):
     bungie_rate: float = 10.0
     # Hosted sign-in hands the login code back to the app at <app_scheme>://auth
     app_scheme: str = "lightlings"
+    # Apps older than this are told to update (web/app_version.py). None = no check.
+    min_app_version: str | None = None
+    # Where the update screen's button goes: the TestFlight link now, the App Store later
+    app_update_url: str | None = None
 
     @property
     def hosted(self) -> bool:

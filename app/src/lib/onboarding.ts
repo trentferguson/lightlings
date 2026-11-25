@@ -3,10 +3,11 @@
 // step - so quitting halfway starts it again next time.
 import { useSyncExternalStore } from 'react';
 
-import { api } from '@/lib/api';
+import { api, serverUnreachable } from '@/lib/api';
 
-// unknown: not asked yet (or signed out)
-export type OnboardingStatus = 'unknown' | 'needed' | 'done';
+// unknown: not asked yet (or signed out). unreachable: the server didn't answer, so the
+// root layout shows "Can't reach Lightlings" until a retry gets through.
+export type OnboardingStatus = 'unknown' | 'needed' | 'done' | 'unreachable';
 
 let status: OnboardingStatus = 'unknown';
 const listeners = new Set<() => void>();
@@ -28,9 +29,9 @@ export function useOnboardingStatus(): OnboardingStatus {
 export async function checkOnboarding() {
   try {
     setStatus((await api.historyMode()).mode === null ? 'needed' : 'done');
-  } catch {
-    // Can't tell: let Home show the error instead of trapping you in onboarding
-    setStatus('done');
+  } catch (err) {
+    // Any other error: let Home show it instead of trapping you in onboarding
+    setStatus(serverUnreachable(err) ? 'unreachable' : 'done');
   }
 }
 
