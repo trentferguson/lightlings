@@ -147,6 +147,8 @@ function CompanionRow({
           variant={locked ? undefined : look}
           scale={1}
           silhouette={locked ? Colors.backgroundSelected : undefined}
+          // Only the one with you moves - seven animated sprites made the sheet slow to open
+          still={!active}
         />
         {saving && (
           <View style={styles.saving}>

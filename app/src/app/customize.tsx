@@ -532,7 +532,7 @@ function Swatch({
       style={({ pressed }) => [styles.third, pressed && styles.pressed]}>
       <Card style={[styles.swatch, equipped && styles.equipped, tryingOn && styles.tryingSkin]}>
         <View style={!variant.unlocked && styles.locked}>
-          <Companion companion={companion} variant={variant} scale={SWATCH_SCALE} />
+          <Companion companion={companion} variant={variant} scale={SWATCH_SCALE} still />
         </View>
         <ThemedText type="small" themeColor={equipped ? 'arc' : 'text'} numberOfLines={1}>
           {variant.name}
