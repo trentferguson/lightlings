@@ -1,65 +1,92 @@
-// A seal's emblem: a pixel diamond in the seal's color with its glyph inside, drawn in
-// square cells like PixelHeart and PixelStar so it matches the sprites. Unfinished
+// A seal's crest: a pixel shield (flat top, round foot) in the seal's color with its
+// 15x15 art inside, drawn in square cells like PixelHeart and PixelStar so it matches
+// the sprites. The art comes from the API (content/triumphs/icons.yaml). Unfinished
 // seals are dimmed.
-import Svg, { Polygon, Rect } from 'react-native-svg';
+import { useMemo } from 'react';
+import Svg, { Path } from 'react-native-svg';
 
 import { Colors } from '@/constants/theme';
-import type { SealIcon } from '@/lib/api';
 
-// 7x7 glyphs ("X" = filled). Keep in sync with ICONS in core/triumphs.py.
-export const SEAL_GLYPHS: Record<SealIcon, string[]> = {
-  moon: ['..XXX..', '.XX....', 'XX.....', 'XX.....', 'XX.....', '.XX....', '..XXX..'],
-  heart: ['.......', '.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'],
-  flag: ['X......', 'XXXXX..', 'XXXXXXX', 'XXXXX..', 'X......', 'X......', 'XX.....'],
-  gem: ['..XXX..', '.XXXXX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'],
-};
+const W = 25;
+const H = 30;
+const ART = 15;
+const ART_X = 5;
+const ART_Y = 6;
+const DIM = 0.55;
+
+type Cell = [number, number];
+
+// The shield's distance inward from its outline at a pixel's center; the rim, gap, inner
+// line and field are bands of it. Fixed, so it's worked out once.
+const FRAME = (() => {
+  const r = W / 2;
+  const footY = H - r;
+  const rim: Cell[] = [];
+  const line: Cell[] = [];
+  const field: Cell[] = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      let d = Math.min(px, W - px, py);
+      if (py > footY) d = Math.min(d, r - Math.hypot(px - r, py - footY));
+      if (d < 0) continue;
+      if (d < 2) {
+        rim.push([x, y]);
+        continue;
+      }
+      field.push([x, y]);
+      if (d >= 3 && d < 4) line.push([x, y]);
+    }
+  }
+  return { rim: toPath(rim), line: toPath(line), field: toPath(field) };
+})();
+
+function toPath(cells: Cell[]) {
+  return cells.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('');
+}
+
+function artPaths(art: string[] | undefined, dx = 0, dy = 0) {
+  const full: Cell[] = [];
+  const dim: Cell[] = [];
+  (art ?? []).slice(0, ART).forEach((row, y) =>
+    [...row.slice(0, ART)].forEach((c, x) => {
+      if (c === 'X') full.push([dx + x, dy + y]);
+      else if (c === 'x') dim.push([dx + x, dy + y]);
+    }),
+  );
+  return { full: toPath(full), dim: toPath(dim) };
+}
 
 type Props = {
-  icon: SealIcon;
+  art: string[];
   color: string;
+  // The crest's height; it's a little narrower than tall
   size?: number;
   dim?: boolean;
 };
 
-// Drawn on a 40-unit grid: the outer diamond, a dark inner diamond, then the
-// glyph at 2 units per cell in the middle
-export function SealEmblem({ icon, color, size = 52, dim = false }: Props) {
-  const cells = SEAL_GLYPHS[icon] ?? SEAL_GLYPHS.gem;
-  const origin = 20 - (cells[0].length * 2) / 2;
+export function SealEmblem({ art, color, size = 52, dim = false }: Props) {
+  const paths = useMemo(() => artPaths(art, ART_X, ART_Y), [art]);
   return (
-    <Svg width={size} height={size} viewBox="0 0 40 40" opacity={dim ? 0.4 : 1}>
-      <Polygon points="20,1 39,20 20,39 1,20" fill={color} fillOpacity={0.18} />
-      <Polygon points="20,4 36,20 20,36 4,20" fill="none" stroke={color} strokeWidth={2} />
-      <Polygon points="20,9 31,20 20,31 9,20" fill={Colors.background} />
-      {cells.flatMap((row, y) =>
-        [...row].map((cell, x) =>
-          cell === 'X' ? (
-            <Rect
-              key={`${x}-${y}`}
-              x={origin + x * 2}
-              y={origin + y * 2}
-              width={2}
-              height={2}
-              fill={color}
-            />
-          ) : null,
-        ),
-      )}
+    <Svg width={(size * W) / H} height={size} viewBox={`0 0 ${W} ${H}`} opacity={dim ? 0.4 : 1}>
+      <Path d={FRAME.field} fill={Colors.background} />
+      <Path d={FRAME.field} fill={color} fillOpacity={0.08} />
+      <Path d={FRAME.rim} fill={color} />
+      <Path d={FRAME.line} fill={color} fillOpacity={DIM} />
+      {paths.dim ? <Path d={paths.dim} fill={color} fillOpacity={DIM} /> : null}
+      {paths.full ? <Path d={paths.full} fill={color} /> : null}
     </Svg>
   );
 }
 
-export function SealGlyph({ icon, color, scale = 2 }: { icon: SealIcon; color: string; scale?: number }) {
-  const cells = SEAL_GLYPHS[icon] ?? SEAL_GLYPHS.gem;
+// The art alone, for small spots like the title under your name
+export function SealGlyph({ art, color, scale = 1 }: { art: string[]; color: string; scale?: number }) {
+  const paths = useMemo(() => artPaths(art), [art]);
   return (
-    <Svg width={cells[0].length * scale} height={cells.length * scale}>
-      {cells.flatMap((row, y) =>
-        [...row].map((cell, x) =>
-          cell === 'X' ? (
-            <Rect key={`${x}-${y}`} x={x * scale} y={y * scale} width={scale} height={scale} fill={color} />
-          ) : null,
-        ),
-      )}
+    <Svg width={ART * scale} height={ART * scale} viewBox={`0 0 ${ART} ${ART}`}>
+      {paths.dim ? <Path d={paths.dim} fill={color} fillOpacity={DIM} /> : null}
+      {paths.full ? <Path d={paths.full} fill={color} /> : null}
     </Svg>
   );
 }

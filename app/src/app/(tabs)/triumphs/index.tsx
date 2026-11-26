@@ -137,7 +137,7 @@ function SealRow({
       }${wearing ? ', wearing its title' : ''}`}
       style={({ pressed }) => [styles.sealRow, pressed && styles.pressed]}>
       {!first && <View style={styles.divider} />}
-      <SealEmblem icon={seal.icon} color={seal.color} size={44} dim={!seal.complete} />
+      <SealEmblem art={seal.art} color={seal.color} size={44} dim={!seal.complete} />
       <View style={styles.sealBody}>
         <ThemedText type="heading" numberOfLines={1}>
           {seal.name}

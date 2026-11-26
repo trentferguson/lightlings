@@ -43,8 +43,10 @@ logger = logging.getLogger(__name__)
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
-# Glyphs the app can draw on a seal's emblem
-ICONS = {"moon", "heart", "flag", "gem"}
+# The art inside a seal's crest: 15x15 rows of "." (empty), "x" (dim) and "X" (full),
+# from content/triumphs/icons.yaml. The app draws whatever rows it's sent.
+ART_SIZE = 15
+_ART = re.compile(rf"^[.xX]{{{ART_SIZE}}}$")
 
 ObjectiveType = Literal[
     "goals", "bond", "companions", "friendship", "prestige", "wishes", "wish_days",
@@ -152,13 +154,6 @@ class SealDef(BaseModel):
             raise ValueError(f"'{value}' isn't a #RRGGBB color")
         return value.upper()
 
-    @field_validator("icon")
-    @classmethod
-    def _icon(cls, value: str) -> str:
-        if value not in ICONS:
-            raise ValueError(f"unknown icon '{value}' (the app can draw: {sorted(ICONS)})")
-        return value
-
     @field_validator("objectives")
     @classmethod
     def _has_objectives(cls, objectives: list[ObjectiveDef]) -> list[ObjectiveDef]:
@@ -168,10 +163,39 @@ class SealDef(BaseModel):
 
 
 _seals: list[SealDef] = []
+_icons: dict[str, list[str]] = {}
 
 
 def get_seals_path() -> Path:
     return get_content_dir() / "triumphs" / "seals.yaml"
+
+
+def get_icons_path() -> Path:
+    return get_content_dir() / "triumphs" / "icons.yaml"
+
+
+def load_icons(path: Path | None = None) -> dict[str, list[str]]:
+    global _icons
+    path = path or get_icons_path()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
+    icons: dict[str, list[str]] = {}
+    for name, rows in ((raw or {}).get("icons") or {}).items():
+        if not (isinstance(rows, list) and len(rows) == ART_SIZE
+                and all(isinstance(r, str) and _ART.match(r) for r in rows)):
+            logger.error("Skipping seal icon '%s': it needs %d rows of %d '.', 'x' or 'X'",
+                         name, ART_SIZE, ART_SIZE)
+            continue
+        icons[str(name)] = rows
+    _icons = icons
+    return _icons
+
+
+def get_icons() -> dict[str, list[str]]:
+    return _icons
+
+
+def icon_art(name: str) -> list[str]:
+    return _icons.get(name) or ["." * ART_SIZE] * ART_SIZE
 
 
 def load_seals(path: Path | None = None) -> list[SealDef]:
@@ -179,6 +203,7 @@ def load_seals(path: Path | None = None) -> list[SealDef]:
     # others down
     global _seals
     path = path or get_seals_path()
+    load_icons()
     if not path.exists():
         logger.warning("No seals at %s - the Triumphs tab will be empty", path)
         _seals = []
@@ -191,6 +216,10 @@ def load_seals(path: Path | None = None) -> list[SealDef]:
         except Exception as exc:
             label = entry.get("id", "?") if isinstance(entry, dict) else "?"
             logger.error("Skipping seal '%s': %s", label, exc)
+            continue
+        if seal.icon not in _icons:
+            logger.error("Skipping seal '%s': unknown icon '%s' (icons.yaml has: %s)",
+                         seal.id, seal.icon, ", ".join(sorted(_icons)))
             continue
         if any(s.id == seal.id for s in loaded):
             logger.error("Skipping seal '%s': another seal already has that id", seal.id)
@@ -506,6 +535,7 @@ def _seal_view(seal: SealDef, facts: _Facts) -> dict:
         "title": seal.title,
         "color": seal.color,
         "icon": seal.icon,
+        "art": icon_art(seal.icon),
         "objectives": objectives,
         "completed": done,
         "total": len(objectives),
@@ -530,7 +560,7 @@ TITLE_KEY = "title"
 
 def title_view(seal: dict) -> dict:
     return {"seal_id": seal["id"], "title": seal["title"], "color": seal["color"],
-            "icon": seal["icon"]}
+            "icon": seal["icon"], "art": seal["art"]}
 
 
 def current_title(db: Session, views: list[dict] | None = None) -> dict | None:

@@ -145,13 +145,15 @@ export type FeedItem = {
 };
 
 
-export type SealIcon = 'moon' | 'heart' | 'flag' | 'gem';
+// The icon's name, and its 15x15 art (rows of '.', 'x' dim, 'X' full) for the crest
+export type SealIcon = string;
 
 export type TitleInfo = {
   seal_id: string;
   title: string;
   color: string;
   icon: SealIcon;
+  art: string[];
 };
 
 export type SealObjective = {
@@ -168,6 +170,7 @@ export type Seal = {
   title: string;
   color: string;
   icon: SealIcon;
+  art: string[];
   objectives: SealObjective[];
   completed: number;
   total: number;
@@ -685,7 +688,7 @@ export type Celebrations = {
   bond_ups: BondUp[];
   level_up: { from_level: number; to_level: number } | null;
   companions_unlocked: { id: string; name: string; unlock_level: number }[];
-  seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon }[];
+  seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon; art: string[] }[];
   week_start: string;
 };
 

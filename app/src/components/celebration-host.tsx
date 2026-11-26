@@ -143,7 +143,7 @@ export function CelebrationHost() {
             <Sparkles key={step.key} active />
             {step.kind === 'seal' && (
               <View style={styles.emblem}>
-                <SealEmblem icon={step.icon} color={step.color} size={128} />
+                <SealEmblem art={step.art} color={step.color} size={128} />
               </View>
             )}
             {step.kind !== 'seal' && step.companion && (

@@ -9,7 +9,7 @@
 #   id, name        id is what's saved; name is shown on the seal
 #   title           what you wear once it's complete
 #   color           #RRGGBB - the seal's emblem and title color
-#   icon            the glyph on its emblem: moon, heart, flag, gem
+#   icon            the art inside its crest, by name from icons.yaml
 #   objectives      the requirements (below)
 #
 # Objective fields: name, description, type, then that type's options.
@@ -54,7 +54,7 @@
 seals:
   - id: lone-wolf
     name: Lone Wolf
-    title: Lone Wolf
+    title: The Unwitnessed
     color: "#82DBFF"
     icon: moon
     objectives:
@@ -104,11 +104,27 @@ seals:
         count: 10
 
   - id: kindred
-    name: Lightkeeper
-    title: Lightkeeper
+    name: Caretaker
+    title: Keeper of Wishes
     color: "#FF8FB1"
     icon: heart
     objectives:
+      - name: Getting Close
+        description: Reach Bond Level 5 with any companion
+        type: bond
+        level: 5
+      - name: Wishkeeper
+        description: Grant 25 wishes
+        type: wishes
+        count: 25
+      - name: Odd Jobs
+        description: Complete 10 weekly bounties
+        type: bounties
+        count: 10
+      - name: Star Gazing
+        description: Grant all 7 wishes in a single day
+        type: wish_days
+        per_day: 7
       - name: Inseparable
         description: Reach max Bond with any companion
         type: bond
@@ -116,20 +132,8 @@ seals:
       - name: Second Wind
         description: Prestige a companion
         type: prestige
-      - name: Wishkeeper
-        description: Grant 25 wishes
-        type: wishes
-        count: 25
-      - name: Getting Close
-        description: Reach Bond Level 5 with any companion
-        type: bond
-        level: 5
-      - name: Star Gazing
-        description: Grant all 7 wishes in a single day
-        type: wish_days
-        per_day: 7
       - name: Best Friends Furever
-        description: "Get any two companions to Inseparable (max friendship)"
+        description: Get any two companions to Inseparable (max friendship)
         type: friendship
         tier: Inseparable
       - name: Shooting Stars
@@ -142,10 +146,10 @@ seals:
         times: 3
 
   - id: wayfinder
-    name: Hearthkeeper
-    title: Hearthkeeper
+    name: Wayfinder
+    title: The Lantern Bearer
     color: "#7BC866"
-    icon: flag
+    icon: lantern
     objectives:
       - name: First Steps
         description: Read 10 expedition reports
@@ -157,67 +161,37 @@ seals:
         kind: dungeon
         success: true
       - name: Finders Keepers
-        description: Bring home 3 different trinkets
+        description: Bring home 5 different trinkets
         type: trinkets
-        count: 3
+        count: 5
+      - name: One in a Million
+        description: Find an exotic trinket
+        type: trinkets
+        rarity: exotic
       - name: Heroes Return
         description: Clear any Raid expedition
         type: expeditions
         kind: raid
         success: true
-      - name: Well Traveled
-        description: Read 50 expedition reports
-        type: expeditions
-        count: 50
-      - name: One in a Million
-        description: Find an exotic trinket
-        type: trinkets
-        rarity: exotic
       - name: Undaunted
         description: Read 15 wiped expedition reports
         type: expeditions
         success: false
         count: 15
+      - name: Well Traveled
+        description: Read 50 expedition reports
+        type: expeditions
+        count: 50
 
   - id: curator
     name: Curator
-    title: Curator
+    title: Collector of Curious
     color: "#D59DFF"
-    icon: gem
+    icon: jar
     objectives:
       - name: Home Sweet Homes
         description: Unlock every companion habitat
         type: habitats
-        count: all
-      - name: Every Hall
-        description: Clear every dungeon
-        type: goals
-        kind: dungeon
-        variant: clear
-        count: all
-      - name: Big Ops
-        description: Clear every Solo Op
-        type: goals
-        kind: solo_op
-        variant: clear
-        count: all
-      - name: Every Relic
-        description: Clear every exotic mission
-        type: goals
-        kind: exotic_mission
-        variant: clear
-        count: all
-      - name: Read Every Page
-        description: Finish every campaign mission
-        type: goals
-        kind: mission
-        variant: normal
-        count: all
-      - name: Every Corner
-        description: Clear every Expert lost sector
-        type: goals
-        kind: lost_sector
-        variant: expert
         count: all
       - name: Curio Cabinet
         description: Bring home every trinket
@@ -238,14 +212,14 @@ seals:
 
   - id: lightling
     name: Lightlings
-    title: Lightling
+    title: First of the Lightlings
     color: "#FABC4D"
-    icon: gem
+    icon: star
     objectives:
-      - name: The Four Seals
-        description: Complete Lone Wolf, Lightkeeper, Hearthkeeper and Curator
+      - name: The Five Seals
+        description: Complete all other available Seals
         type: seals
-        seals: [lone-wolf, kindred, wayfinder, curator]
+        seals: [lone-wolf, kindred, wayfinder, curator, veteran]
       - name: Lifelong Friends
         description: Get three pairs of companions to Inseparable
         type: friendship
@@ -266,4 +240,35 @@ seals:
         description: Prestige every companion at least once
         type: companions_prestiged
         times: 1
+        count: all
+
+  - id: veteran
+    name: Veteran
+    title: The Unbroken
+    color: "#FF8A7A"
+    icon: sword
+    objectives:
+      - name: Every Hall
+        description: Clear every dungeon
+        type: goals
+        kind: dungeon
+        variant: clear
+        count: all
+      - name: Every Relic
+        description: Clear every exotic mission
+        type: goals
+        kind: exotic_mission
+        variant: clear
+        count: all
+      - name: Every Corner
+        description: Clear every Master Lost Sector
+        type: goals
+        kind: lost_sector
+        variant: master
+        count: all
+      - name: The Whole Enchilada
+        description: Finish every campaign mission on Legendary
+        type: goals
+        kind: mission
+        variant: legendary
         count: all

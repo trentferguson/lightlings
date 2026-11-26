@@ -79,6 +79,7 @@ class TitleView(BaseModel):
     title: str
     color: str
     icon: str
+    art: list[str]
 
 
 class SummaryView(BaseModel):
@@ -487,6 +488,7 @@ class SealCompleted(BaseModel):
     title: str
     color: str
     icon: str
+    art: list[str]
 
 
 class CelebrationsView(BaseModel):
@@ -566,6 +568,7 @@ class SealView(BaseModel):
     title: str
     color: str
     icon: str
+    art: list[str]
     objectives: list[SealObjectiveView]
     completed: int
     total: int

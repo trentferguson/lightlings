@@ -136,7 +136,7 @@ def pending(db: Session) -> dict:
     celebrated = set(seen.get("seals", []))
     seals_completed = [
         {"id": s["id"], "name": s["name"], "title": s["title"], "color": s["color"],
-         "icon": s["icon"]}
+         "icon": s["icon"], "art": s["art"]}
         for s in seal_views(db)
         if s["complete"] and s["id"] not in celebrated
     ]

@@ -24,6 +24,8 @@ from lightlings.core.triumphs import (
     TitleError,
     check_objectives,
     current_title,
+    get_icons,
+    load_icons,
     load_seals,
     seal_views,
     set_title,
@@ -215,6 +217,38 @@ def test_seal_definitions_are_checked(tmp_path, caplog):
     with caplog.at_level(logging.WARNING), session_scope() as db:
         check_objectives(db)
     assert "can't be completed" in caplog.text
+
+
+def test_seal_icons_come_from_icons_yaml(tmp_path, caplog):
+    load_seals(SEALS)
+    assert set(get_icons()) >= {s.icon for s in load_seals(SEALS)}
+
+    path = tmp_path / "icons.yaml"
+    path.write_text(
+        "icons:\n  ok: [" + ", ".join(['"' + "X" * 15 + '"'] * 15) + "]\n"
+        "  short: [\"XXX\"]\n  odd: [" + ", ".join(['"' + "?" * 15 + '"'] * 15) + "]\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.ERROR):
+        assert list(load_icons(path)) == ["ok"]
+    assert "'short'" in caplog.text and "'odd'" in caplog.text
+
+    seals = tmp_path / "seals.yaml"
+    seals.write_text(
+        "seals:\n  - {id: s, name: S, title: S, color: '#FFFFFF', icon: teapot,\n"
+        "     objectives: [{name: A, description: a, type: prestige}]}\n",
+        encoding="utf-8",
+    )
+    caplog.clear()
+    with caplog.at_level(logging.ERROR):
+        assert load_seals(seals) == []
+    assert "unknown icon 'teapot'" in caplog.text
+
+    # Views carry the art itself, so the app can draw icons it has never heard of
+    load_seals(SEALS)
+    with session_scope() as db:
+        view = seal_views(db)[0]
+    assert view["art"] == get_icons()[view["icon"]]
 
 
 def test_seal_progress_is_counted_from_history():

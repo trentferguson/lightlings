@@ -4,7 +4,6 @@ import type {
   CompanionData,
   CompanionVariant,
   CompanionsResponse,
-  SealIcon,
 } from '@/lib/api';
 
 // The overlay is only for the big moments: your level going up, a companion's Bond
@@ -34,7 +33,7 @@ export type CelebrationStep =
       name: string;
       title: string;
       color: string;
-      icon: SealIcon;
+      art: string[];
     };
 
 // Bond-ups first, then seals, building to the player level-up as the finale
@@ -63,7 +62,7 @@ export function buildSteps(c: Celebrations, companions: CompanionsResponse): Cel
       name: seal.name,
       title: seal.title,
       color: seal.color,
-      icon: seal.icon,
+      art: seal.art,
     });
   }
 
