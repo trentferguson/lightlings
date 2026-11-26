@@ -194,6 +194,38 @@ def test_reports_and_errors_use_the_name_it_had_then():
     assert display_names()[away] == "Engram"
 
 
+def test_the_lean_list_leaves_assets_to_their_own_endpoint():
+    from lightlings.web.app import app
+
+    with TestClient(app) as client:
+        full = {c["id"]: c for c in client.get("/api/companions").json()["companions"]}
+        lean_body = client.get("/api/companions?assets=false").json()
+        assets = client.get("/api/companions/assets").json()
+    # The lean list plus the assets is exactly the full list (what older app builds get)
+    assert lean_body["assets_version"] == assets["version"]
+    for c in lean_body["companions"]:
+        assert "frames" not in c and "lines" not in c
+        assert {**c, **assets["companions"][c["id"]]} == full[c["id"]]
+
+
+def test_a_preferences_snapshot_reads_once_and_sees_its_own_writes():
+    from lightlings.core.db.preferences import (
+        get_preference,
+        preferences_snapshot,
+        set_preference,
+    )
+
+    set_preference("looks", {"chicken": "golden"})
+    with preferences_snapshot():
+        looks = get_preference("looks")
+        looks["chicken"] = "void"  # an edit to what's read isn't a write
+        assert get_preference("looks") == {"chicken": "golden"}
+        set_preference("looks", looks)
+        assert get_preference("looks") == {"chicken": "void"}
+        assert get_preference("missing") is None
+    assert get_preference("looks") == {"chicken": "void"}
+
+
 def test_companion_api(monkeypatch):
     from lightlings.web.app import app
 

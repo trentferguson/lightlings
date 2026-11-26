@@ -701,6 +701,50 @@ export type CelebrationsAck = {
 
 const goalPath = (goalId: string) => `/api/goals/${encodeURIComponent(goalId)}/check`;
 
+// What only changes with the content - sprites and speech lines, ~95% of the companions
+// list - comes from GET /api/companions/assets once per `assets_version` and is merged
+// back in, so screens still get whole CompanionData
+type CompanionAssets = Pick<
+  CompanionData,
+  'width' | 'height' | 'palette' | 'frames' | 'idle_ms' | 'lines'
+>;
+type AssetsResponse = { version: string; companions: Record<string, CompanionAssets> };
+type LeanCompanionsResponse = Omit<CompanionsResponse, 'companions'> & {
+  companions: (Omit<CompanionData, keyof CompanionAssets> & Partial<CompanionAssets>)[];
+  // Missing from servers older than the split, which send the whole list anyway
+  assets_version?: string;
+};
+
+let assets: { version: string; response: Promise<AssetsResponse> } | null = null;
+
+function companionAssets(version: string): Promise<AssetsResponse> {
+  if (assets?.version !== version) {
+    const response = request<AssetsResponse>('/api/companions/assets');
+    const entry = { version, response };
+    assets = entry;
+    // A failed download shouldn't stick: the next call tries again
+    response.catch(() => {
+      if (assets === entry) assets = null;
+    });
+  }
+  return assets!.response;
+}
+
+async function companions(): Promise<CompanionsResponse> {
+  const lean = await request<LeanCompanionsResponse>('/api/companions?assets=false');
+  if (!lean.assets_version) return lean as CompanionsResponse;
+  let { companions: byId } = await companionAssets(lean.assets_version);
+  // Content changed between the two requests: fetch the assets once more
+  if (lean.companions.some((c) => !byId[c.id])) {
+    assets = null;
+    ({ companions: byId } = await companionAssets(lean.assets_version));
+  }
+  return {
+    ...lean,
+    companions: lean.companions.filter((c) => byId[c.id]).map((c) => ({ ...c, ...byId[c.id] })),
+  };
+}
+
 export const api = {
   health: () => request<HealthResponse>('/api/health'),
   summary: () => request<Summary>('/api/summary'),
@@ -730,7 +774,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode }),
     }),
-  companions: () => request<CompanionsResponse>('/api/companions'),
+  companions: () => companions(),
   bounties: () => request<BountiesResponse>('/api/bounties'),
   celebrations: () => request<Celebrations>('/api/celebrations'),
   ackCelebrations: (body: CelebrationsAck) =>

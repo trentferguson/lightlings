@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from lightlings.core.bond import load_bond_rules
 from lightlings.core.bounties import load_bounties
@@ -125,6 +126,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
             add_version_gate(app, config.min_app_version, config.app_update_url)
         except ValueError as exc:
             raise StartupError(str(exc)) from None
+
+    # JSON squashes ~5-10x; production's Caddy compresses too, but self-host is served
+    # straight from uvicorn. Small responses aren't worth the CPU.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     # Lets the Expo web preview (a browser page on localhost:8081) call the API. The
     # phone app doesn't need this - only browsers enforce CORS. Limited to localhost
