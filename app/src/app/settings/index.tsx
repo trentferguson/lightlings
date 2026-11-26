@@ -210,7 +210,7 @@ export default function SettingsScreen() {
       </SettingsGroup>
 
       <ThemedText style={styles.footer}>
-        {`Lightlings ${VERSION} · Made for Guardians\nA fan-made app, not affiliated with Bungie`}
+        {`Lightlings ${VERSION} · Made for Guardians\nA fan-made app, not affiliated with Bungie\n© Bungie, Inc. All rights reserved. Destiny, the Destiny Logo, Bungie and the Bungie logo are among the trademarks of Bungie, Inc.`}
       </ThemedText>
     </SettingsPage>
   );
