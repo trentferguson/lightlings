@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Robot Puppy
-unlock_level: 1   # TEMP for testing - set back to 35
+unlock_level: 22
 frame_size: [64, 64]
 frames: [idle, idle, blink]
 
@@ -14,6 +14,7 @@ traits:
     name: Fetch!
     description: Extra Bond when you run the same activity again
     loves: Running it back
+    icon: bone
     hook: run
     when: { same_activity_again: true }
     effect: { bond_multiplier: 1.2 }
@@ -56,19 +57,25 @@ lines:
     - "*tail.exe overclocking* {goal}! On {activity}! WOW!"
   personal_best:
     - "New best on {activity}! You go zoom! I go zoom too!"
+    - "Full speed and I'm not even tired!"
   solo_deathless:
     - "Solo, no deaths, {activity}! Good Guardian!! Best!!"
   solo:
     - "Just us in {activity}! Best team! Best team!"
+    - "What a loyal companion! Wait, that's me!"
   deathless:
     - "Nobody fell down in {activity}! *proud beep*"
+    - "Unstoppable! Let's celebrate with some treats."
   run:
     - "We did {activity}! What's next? Can we go again?"
     - "{activity} was SO fun. Is it time for more? It's time for more."
+    - "Nice! Now, faster!"
   wish_ready:
     - "It came true!! Can I have it? Please? *big visor eyes*"
+    - "Good dogs get their wishes granted! *Begs Politely*"
   friend_away:
     - "{friend} went on a trip without me. I'm guarding their bed."
+    - "{friend} is away...I'll wait right here *wags tail*"
   idle:
     - "*whirr* Is it walk time? It's always walk time."
     - "I chased my tail for an hour. I think I'm winning."

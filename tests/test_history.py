@@ -166,7 +166,8 @@ def test_fresh_mode_counts_nothing_before_the_first_sync():
 
 def test_switching_modes_rematches_settles_celebrations_and_follows_the_companion():
     load_shipped_content(unlock_all=False)
-    load_habitats(REPO_CONTENT_DIR / "habitats" / "habitats.yaml")
+    habitats = load_habitats(REPO_CONTENT_DIR / "habitats" / "habitats.yaml")
+    starters = sum(h.unlock_level <= 1 for h in habitats)
     load_seals(REPO_CONTENT_DIR / "triumphs" / "seals.yaml")
     for record_hash in (GRASP_SOLO_FLAWLESS, 3205009787, 3950599483):  # three solo flawlesses
         add_record(record_hash)
@@ -174,15 +175,16 @@ def test_switching_modes_rematches_settles_celebrations_and_follows_the_companio
     with session_scope() as db:
         preview = history_preview(db)
         full_level = preview["full"]["level"]
-        assert full_level >= 10  # engram's unlock level
+        assert full_level >= 8  # crow's unlock level
         assert preview["full"]["completions"] == 12
         assert (preview["fresh"]["level"], preview["fresh"]["completions"]) == (1, 0)
         assert preview["fresh"]["companions"] < preview["full"]["companions"]
-        assert preview["fresh"]["habitats"] == 1 < preview["full"]["habitats"]
+        # Fresh mode starts at level 1: only the starter habitats
+        assert preview["fresh"]["habitats"] == starters < preview["full"]["habitats"]
     # Celebrated at the full level, with a companion that fresh mode locks
     set_preference("celebrations_seen:500", {"level": full_level, "bond": {}, "bounties": {},
                                              "seals": ["not-a-real-seal"]})
-    set_preference("active_companion", {"companion_id": "engram", "variant_id": "original"})
+    set_preference("active_companion", {"companion_id": "crow", "variant_id": "original"})
 
     set_history_mode("fresh")
     assert completed() == {}

@@ -41,6 +41,7 @@ traits:
     name: Plays it safe
     description: Extra Bond from deathless runs
     loves: Deathless runs
+    icon: shield
     hook: run
     when: { deathless: true }
     effect: { bond_multiplier: 1.2 }
@@ -79,16 +80,24 @@ lines:
     - "BAWK! {goal} on {activity}! BAWK!"
   personal_best:
     - "I flapped the whole way and STILL kept up. New best on {activity}!"
+    - "This chicken can run!"
   solo:
     - "Me and you in {activity}! Peck peck."
+  deathless:
+    - "Made it out alive...Eggcellent"
   run:
     - "{activity} was okay but did you see any seeds?"
+    - "Another day, another run!"
+  wish_ready:
+    - "Why should you grant a chicken's wish? BeCAWS!"
   idle:
     - "I laid a Glimmer. Just kidding. Unless...?"
     - "Bawk."
-    - "Why did the Guardian cross the road? To get to the other lost sector."
+    - "A Hunter in a cape once promised me a farm. Still waiting.."
   pet:
     - "*happy clucking*"
     - "Bawk bawk!"
+    - "Don't forget the tail feathers!"
+    - "*proud floof* My feathers are Masterworked, you know."
   asleep:
     - "Zzz... the eggs... protect the eggs..."

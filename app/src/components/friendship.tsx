@@ -67,7 +67,9 @@ export function FriendshipOddsRow({
 export function FriendshipUp({ names, friendship }: { names: string[]; friendship: Friendship }) {
   return (
     <View style={styles.up}>
-      <PixelIcon name="link" color={Colors.arc} scale={3} />
+      <View style={styles.stripIcon}>
+        <PixelIcon name="link" color={Colors.arc} scale={3} />
+      </View>
       <View style={styles.grow}>
         <ThemedText type="smallBold">
           {names.join(' and ')} are now {friendship.tier}
@@ -139,6 +141,8 @@ export function BestFriend({
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  // Matches the Bond-up strip's portrait slot (STRIP_ICON in expedition-cards)
+  stripIcon: { width: 36, alignItems: 'center' },
   pips: { flexDirection: 'row', gap: Spacing.one + 2, paddingRight: 2 },
   oddsRow: {
     alignSelf: 'stretch',
@@ -159,8 +163,9 @@ const styles = StyleSheet.create({
   best: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.three - 6,
+    gap: Spacing.three - 4,
   },
-  portrait: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  // As wide as the trait tiles above it on Customize, so the text lines up
+  portrait: { width: 40, height: 32, alignItems: 'center', justifyContent: 'center' },
   bestText: { flex: 1 },
 });

@@ -226,6 +226,10 @@ class StacksDef(BaseModel):
         return per
 
 
+# Pixel icons the app can draw for a trait (PIXEL_ICONS in app/src/components/ui/pixel-icon.tsx)
+TRAIT_ICONS = {"shield", "skull", "bolt", "flame", "bone", "paw", "lost_sector", "dungeon", "raid"}
+
+
 class TraitDef(BaseModel):
     # Stable key - never change it once used
     id: str
@@ -233,6 +237,8 @@ class TraitDef(BaseModel):
     description: str
     # The signature trait's couple of words for the companion picker
     loves: str | None = None
+    # The signature trait's icon on Customize (TRAIT_ICONS); later traits keep the star
+    icon: str | None = None
     # When it acts (not "on:" - YAML reads a bare `on` key as true)
     hook: str
     when: dict[str, Any] = {}
@@ -251,6 +257,14 @@ class TraitDef(BaseModel):
         if hook not in EFFECTS:
             raise ValueError(f"unknown hook '{hook}' (expected: {', '.join(EFFECTS)})")
         return hook
+
+    @field_validator("icon")
+    @classmethod
+    def _known_icon(cls, icon: str | None) -> str | None:
+        if icon is not None and icon not in TRAIT_ICONS:
+            known = ", ".join(sorted(TRAIT_ICONS))
+            raise ValueError(f"unknown icon '{icon}' (the app can draw: {known})")
+        return icon
 
     @field_validator("when")
     @classmethod

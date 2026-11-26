@@ -5,7 +5,7 @@
 
 
 name: Engram
-unlock_level: 10
+unlock_level: 1
 frame_size: [64, 64]
 frames: [idle, idle, blink, hop]
 
@@ -59,6 +59,7 @@ traits:
     name: Loot goblin
     description: Extra Bond from lost sectors
     loves: Lost sectors
+    icon: lost_sector
     hook: run
     when: { category: [lost-sector, lost-sector-master] }
     effect: { bond_multiplier: 1.25 }
@@ -107,6 +108,7 @@ lines:
     - "Did {activity} drop anything good? Was it me? Was it another me?"
     - "{activity}. Every run's a pull of the lever."
     - "Just one more {activity}. Then we'll stop. Probably."
+    - "{activity} done. Did it drop? Was it Exotic?"
   wish_ready:
     - "My wish came true! Told you today was a lucky day."
   friend_away:
@@ -122,6 +124,7 @@ lines:
     - "*sparkles*"
     - "Rolled a perfect pet!"
     - "Lucky rub! Now we'll get a drop for sure."
+    - "*rattles* Careful! You'll decrypt me."
   asleep:
     - "Zzz... masterwork... god roll..."
     - "Zzz... one more pull... the jackpot..."

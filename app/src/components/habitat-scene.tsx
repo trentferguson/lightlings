@@ -98,7 +98,15 @@ export function HabitatStage({
       ))}
       {habitat.decor.includes('traveler') && <Traveler k={k} />}
       {habitat.decor.includes('motes') && <Motes color={decorColor} k={k} />}
-      {habitat.decor.includes('skyline') && <Skyline color={decorColor} k={k} />}
+      {habitat.decor.includes('skyline') && (
+        <Skyline
+          color={decorColor}
+          k={k}
+          snow={habitat.decor.includes('snow')}
+          lights={habitat.decor.includes('lights')}
+        />
+      )}
+      {habitat.decor.includes('snow') && <Snow k={k} />}
       <View
         pointerEvents="none"
         style={[
@@ -310,7 +318,7 @@ const BUILDINGS = [
 ];
 const WINDOW = '#FFD27A';
 
-function Skyline({ color, k }: { color: string; k: number }) {
+function Skyline({ color, k, snow, lights }: { color: string; k: number; snow: boolean; lights: boolean }) {
   const pixel = Math.max(2, Math.round(3 * k));
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -335,9 +343,79 @@ function Skyline({ color, k }: { color: string; k: number }) {
               }}
             />
           ))}
+          {snow && <View style={[styles.snowcap, { height: pixel, left: -1, right: -1 }]} />}
+          {lights && (
+            <RoofLights
+              // Roughly one bulb per 6pt of roof, from the stage scale (thumbnails get fewer)
+              count={Math.max(2, Math.round((b.w * k) / 2))}
+              top={(snow ? 2 : 1) * pixel}
+              pixel={pixel}
+              index={i}
+            />
+          )}
         </View>
       ))}
     </View>
+  );
+}
+
+const BULBS = ['#FF6B6B', '#FFD27A', '#6BE38F', '#7FC4FF'];
+
+// Two overlaid rows of the same slots, each holding every other bulb, twinkling out of
+// phase - so neighbouring bulbs alternate with two animations per roof, not one each
+function RoofLights({ count, top, pixel, index }: { count: number; top: number; pixel: number; index: number }) {
+  return (
+    <>
+      {[0, 1].map((phase) => (
+        <BulbRow key={phase} count={count} top={top} pixel={pixel} index={index} phase={phase} />
+      ))}
+    </>
+  );
+}
+
+function BulbRow({
+  count,
+  top,
+  pixel,
+  index,
+  phase,
+}: {
+  count: number;
+  top: number;
+  pixel: number;
+  index: number;
+  phase: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const dimmed = 0.35;
+  const opacity = useSharedValue(reduceMotion || phase === 0 ? 1 : dimmed);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    opacity.value = withDelay(
+      index * 230,
+      withRepeat(
+        withTiming(phase === 0 ? dimmed : 1, { duration: 900, easing: Easing.inOut(Easing.sin) }),
+        -1,
+        true,
+      ),
+    );
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return (
+    <Animated.View style={[styles.bulbs, { top, left: pixel, right: pixel }, style]}>
+      {Array.from({ length: count }, (_, slot) => (
+        <View
+          key={slot}
+          style={{
+            width: pixel,
+            height: pixel,
+            backgroundColor: slot % 2 === phase ? BULBS[(index + slot) % BULBS.length] : 'transparent',
+          }}
+        />
+      ))}
+    </Animated.View>
   );
 }
 
@@ -414,6 +492,76 @@ function Mote({ x, y, delay, color, k }: { x: number; y: number; delay: number; 
   );
 }
 
+// x/y are % of the stage where a flake starts falling; negative y starts in the sky
+// above it, which shows when Home's habitat grows
+const FLAKES = [
+  { x: 6, y: -50, size: 2, delay: 0, duration: 7600 },
+  { x: 30, y: -44, size: 3, delay: 2600, duration: 6800 },
+  { x: 54, y: -52, size: 2, delay: 1200, duration: 8200 },
+  { x: 78, y: -40, size: 2, delay: 3800, duration: 7200 },
+  { x: 94, y: -30, size: 3, delay: 600, duration: 6400 },
+  { x: 18, y: -18, size: 2, delay: 4400, duration: 7800 },
+  { x: 44, y: -12, size: 2, delay: 1800, duration: 7000 },
+  { x: 66, y: -20, size: 3, delay: 3200, duration: 8400 },
+  { x: 86, y: -6, size: 2, delay: 5000, duration: 6600 },
+  { x: 10, y: 14, size: 3, delay: 2200, duration: 6200 },
+  { x: 36, y: 22, size: 2, delay: 400, duration: 7400 },
+  { x: 60, y: 8, size: 2, delay: 4800, duration: 6900 },
+  { x: 90, y: 30, size: 2, delay: 1500, duration: 7700 },
+  { x: 24, y: 46, size: 2, delay: 3500, duration: 6000 },
+  { x: 72, y: 44, size: 3, delay: 900, duration: 6500 },
+  { x: 50, y: 58, size: 2, delay: 2900, duration: 5600 },
+];
+const SNOW = '#F2F6FF';
+
+function Snow({ k }: { k: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {FLAKES.map((f, i) => (
+        <Flake key={i} {...f} k={k} />
+      ))}
+    </View>
+  );
+}
+
+function Flake({
+  x,
+  y,
+  size,
+  delay,
+  duration,
+  k,
+}: {
+  x: number;
+  y: number;
+  size: number;
+  delay: number;
+  duration: number;
+  k: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const t = useSharedValue(reduceMotion ? 0.5 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    t.value = withDelay(delay, withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false));
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fall = 110 * k;
+  const sway = 5 * k;
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.sin(t.value * Math.PI) * 0.85,
+    transform: [{ translateY: t.value * fall }, { translateX: Math.sin(t.value * Math.PI * 3 + x) * sway }],
+  }));
+  const px = Math.max(1, Math.round(size * Math.min(1, k + 0.2)));
+
+  return (
+    <Animated.View
+      style={[styles.flake, { left: `${x}%`, top: `${y}%`, width: px, height: px }, style]}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   sky: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   stage: {
@@ -436,6 +584,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mote: { position: 'absolute' },
+  flake: { position: 'absolute', backgroundColor: SNOW },
+  snowcap: { position: 'absolute', top: 0, backgroundColor: SNOW, opacity: 0.9 },
+  bulbs: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between' },
   trinket: { position: 'absolute' },
   aura: { position: 'absolute', borderRadius: 999 },
   trinketShadow: {

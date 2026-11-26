@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Moth
-unlock_level: 1   # TEMP for testing - set back to 40
+unlock_level: 30
 frame_size: [64, 64]
 frames: [idle, idle, idle, idle, blink]   # wings down, half up, up, half up; blink
 idle_ms: 150   # a quick flutter: one flap every 0.6s
@@ -16,6 +16,7 @@ traits:
     name: Drawn to the Light
     description: Extra Bond when half your kills are ability kills
     loves: Ability kills
+    icon: flame
     hook: run
     when: { ability_share: 0.5 }
     effect: { bond_multiplier: 1.25 }
@@ -58,6 +59,7 @@ lines:
     - "You did it... {goal}! I... I'm really proud of you."
   personal_best:
     - "That was so fast... {activity} went by in a blink."
+    - "That was quick! My heart was fluttering!"
   solo_deathless:
     - "Just us, and you never fell... {activity} felt safe."
   solo:
@@ -69,6 +71,7 @@ lines:
     - "I liked {activity}. The lights in there were pretty."
   wish_ready:
     - "Oh... it came true. Could I... have it? Only if it's okay."
+    - "Maybe you could grant my wish? Ya know...when it's convenient"
   friend_away:
     - "{friend} is away... it's very quiet without them."
   idle:

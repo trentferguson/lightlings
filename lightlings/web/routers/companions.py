@@ -62,6 +62,7 @@ def _trait_view(trait: TraitDef, bond: BondInfo) -> dict:
         "id": trait.id,
         "name": trait.name,
         "description": trait.description,
+        "icon": trait.icon,
         # When it acts: "run" (Bond from runs) - more hooks later
         "hook": trait.hook,
         "value_label": trait.value_label(),

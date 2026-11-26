@@ -109,15 +109,16 @@ export default function RootLayout() {
             {/* Picking a fireteam for an expedition. Standard 'modal' (iOS page sheet) rather than
                 'formSheet': a ScrollView rendered blank inside a detent form sheet in Expo Go. */}
             <Stack.Screen name="expedition" options={{ presentation: 'modal' }} />
-            {/* The active companion's dressing room - a full page with a header that blends into
-                the page and a cyan "< Home" back button */}
+            {/* The active companion's dressing room - a full page with a cyan "< Home" back
+                button floating over it: the page scrolls under the transparent header, so the
+                bar beside the button isn't dead space (iOS 26 fades content under it) */}
             <Stack.Screen
               name="customize"
               options={{
                 headerShown: true,
                 title: '',
                 headerBackTitle: 'Home',
-                headerStyle: { backgroundColor: Colors.background },
+                headerTransparent: true,
                 headerShadowVisible: false,
                 headerTintColor: Colors.arc,
                 headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
@@ -129,7 +130,7 @@ export default function RootLayout() {
                 headerShown: true,
                 title: '',
                 headerBackTitle: 'Back',
-                headerStyle: { backgroundColor: Colors.background },
+                headerTransparent: true,
                 headerShadowVisible: false,
                 headerTintColor: Colors.arc,
                 headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },

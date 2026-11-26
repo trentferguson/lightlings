@@ -3,7 +3,7 @@
 # Art Credit - Mayerlin Guzman (@LuluGumdrops)
 
 name: Wolf
-unlock_level: 1   # TEMP for testing - set back to 45
+unlock_level: 40
 frame_size: [64, 64]
 # Breathes for a while, then two quick tail flicks:
 #   rest, bob, rest, bob, | tail half up, up, half up, rest, half up, up, half up | blink
@@ -17,6 +17,7 @@ traits:
     name: Pack hunter
     description: Extra Bond from runs with a fireteam
     loves: Fireteam runs
+    icon: paw
     hook: run
     when: { solo: false }
     effect: { bond_multiplier: 1.2 }
@@ -58,6 +59,7 @@ lines:
     - "{goal}! *dramatic howl* ...I mean. Nice work."
   personal_best:
     - "A new best on {activity}. Swift as the wind. Like me."
+    - "At least you didn't slow me down...this time."
   solo_deathless:
     - "Alone. Unbroken. {activity} feared us both."
   solo:
@@ -69,6 +71,7 @@ lines:
     - "We survived {activity}. The wolf always survives."
   wish_ready:
     - "My wish came true. I pretend not to care. I care."
+    - "Grant my wish- or don't. I need no one."
   friend_away:
     - "{friend} is gone. Good. Peace and quiet. ...When are they back?"
   idle:

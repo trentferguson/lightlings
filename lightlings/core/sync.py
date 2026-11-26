@@ -101,18 +101,18 @@ def begin_sync(client: BungieClient | None = None) -> PendingSync:
     # The fast part: checks it can run, claims the user's sync and writes its "running"
     # row, so the caller has a run id to hand out before the slow part starts. Raises
     # SyncInProgressError if one is already running.
+    account = get_account()
+    if is_demo_account(account):
+        raise SyncDisabledError(
+            "Demo account - sync disabled (use the simulate command to add runs)"
+        )
     client = client or get_bungie_client()
     if client is None:
         raise BungieAuthError(
             "Bungie API not configured (LL_BUNGIE_API_KEY / LL_BUNGIE_CLIENT_ID)"
         )
-    account = get_account()
     if account is None:
         raise BungieAuthError("No Bungie account linked")
-    if is_demo_account(account):
-        raise SyncDisabledError(
-            "Demo account - sync disabled (use the simulate command to add runs)"
-        )
 
     user_id = current_user_id()
     with _active_guard:
