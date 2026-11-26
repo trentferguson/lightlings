@@ -3,7 +3,11 @@ name: CI
 # Lint + tests for the backend, typecheck for the app. Runs on every PR into develop/main
 # (make "backend" and "app" required checks in the branch ruleset) and on pushes to them.
 #
-# Both jobs always run, even when a PR only touches one side: a required check that's
+# The security job runs Semgrep (pinned) over everything and fails on any finding; its rules
+# live in .semgrep/ and the ruleset list below. Add it to the required checks once it has
+# been quiet for a while.
+#
+# All jobs always run, even when a PR only touches one side: a required check that's
 # skipped by a `paths:` filter never reports, and GitHub then blocks the PR forever.
 
 on:
@@ -25,9 +29,9 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
           cache: pip
@@ -48,15 +52,31 @@ jobs:
       - name: Pytest
         run: python -m pytest -q
 
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      # --metrics off keeps it from reporting back; --error fails the job on any finding.
+      # Run the same thing locally with: uvx semgrep scan <the flags below> .
+      - name: Semgrep
+        run: |
+          pip install semgrep==1.187.0
+          semgrep scan --metrics off --error --quiet             --config .semgrep/lightlings.yml             --config p/python --config p/fastapi --config p/typescript --config p/react             --config p/secrets --config p/dockerfile --config p/owasp-top-ten .
+
   app:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
           cache: npm
