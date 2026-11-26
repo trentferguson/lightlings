@@ -129,6 +129,8 @@ uv pip compile lightlings/requirements.in --universal --python-version 3.12 --ge
 npx expo start --clear          # scan QR with iPhone camera; Expo Go must be signed in to the same Expo account
 npx tsc --noEmit                # typecheck (CI runs this too - keep it at zero errors)
 npx expo install <package>      # never npm install directly - resolves SDK-compatible versions
+npx eas-cli@latest build --platform ios --profile production    # TestFlight build (API URL from eas.json env)
+npx eas-cli@latest submit --platform ios --profile production   # upload the latest build to App Store Connect
 ```
 
 Swagger UI: `http://localhost:8000/docs`
