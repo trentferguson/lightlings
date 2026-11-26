@@ -139,6 +139,7 @@ def test_habitat_definitions(tmp_path):
     path = tmp_path / "habitats.yaml"
     for body, error, problem in [
         (default + "    decor: [volcano]\n", ValidationError, "volcano"),
+        (default + "    decor: [snow, lights]\n", ValidationError, "need skyline"),
         (default.replace("'#82DBFF'", "'blue'", 1), ValidationError, "isn't a #RRGGBB"),
         (default + "    unlock_level: 5\n", ValueError, "unlock_level 1"),
     ]:

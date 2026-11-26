@@ -59,6 +59,7 @@ traits:
     name: Loot goblin
     description: Extra Bond from lost sectors
     loves: Lost sectors
+    icon: lost_sector
     hook: run
     when: { category: [lost-sector, lost-sector-master] }
     effect: { bond_multiplier: 1.25 }

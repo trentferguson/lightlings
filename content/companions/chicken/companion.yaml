@@ -41,6 +41,7 @@ traits:
     name: Plays it safe
     description: Extra Bond from deathless runs
     loves: Deathless runs
+    icon: shield
     hook: run
     when: { deathless: true }
     effect: { bond_multiplier: 1.2 }

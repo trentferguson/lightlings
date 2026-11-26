@@ -17,6 +17,7 @@ traits:
     name: Pack hunter
     description: Extra Bond from runs with a fireteam
     loves: Fireteam runs
+    icon: paw
     hook: run
     when: { solo: false }
     effect: { bond_multiplier: 1.2 }

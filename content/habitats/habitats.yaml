@@ -18,6 +18,9 @@
 #                       skyline   a pixel city silhouette along the bottom, lit windows
 #                       traveler  the Traveler hanging in the sky
 #                       motes     glowing motes drifting upward
+#                       snow      snow falling (and snow on the skyline's roofs)
+#                       lights    twinkling string lights along the skyline's roofs
+#                                 (needs skyline)
 #   decor_color       color for the skyline / motes
 #
 # Colors are #RRGGBB (or #RRGGBBAA).
@@ -30,6 +33,20 @@ habitats:
     glow: "#82DBFF"
     glow_secondary: "#D59DFF"
     ground: "#82DBFF"
+
+  - id: dawning
+    name: The Dawning
+    unlock_level: 1
+    # A snowy winter evening over the City: cold blue sky, warm hearth glow, lit roofs
+    sky: ["#1A2350", "#26346A", "#283260", "#191C2B"]
+    glow: "#FFD29A"
+    glow_secondary: "#FF9E9E"
+    ground: "#EAF4FF"
+    stars: "#E3EEFF"
+    bright_stars: "#FFF1C8"
+    star_opacity: 0.45
+    decor: [skyline, lights, snow]
+    decor_color: "#191C2B"
 
   - id: tower-sunset
     name: Tower at Sunset

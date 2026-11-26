@@ -14,6 +14,7 @@ traits:
     name: Fetch!
     description: Extra Bond when you run the same activity again
     loves: Running it back
+    icon: bone
     hook: run
     when: { same_activity_again: true }
     effect: { bond_multiplier: 1.2 }

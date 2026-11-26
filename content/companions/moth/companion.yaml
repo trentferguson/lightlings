@@ -16,6 +16,7 @@ traits:
     name: Drawn to the Light
     description: Extra Bond when half your kills are ability kills
     loves: Ability kills
+    icon: flame
     hook: run
     when: { ability_share: 0.5 }
     effect: { bond_multiplier: 1.25 }

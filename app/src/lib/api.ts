@@ -390,6 +390,8 @@ export type Trait = {
   id: string;
   name: string;
   description: string;
+  // The signature trait's pixel icon (PIXEL_ICONS); null = the star
+  icon: string | null;
   // When it acts: 'run' = Bond from runs (never player XP)
   hook: 'run';
   value_label: string;
@@ -416,7 +418,7 @@ export type Habitat = {
   stars: string;
   bright_stars: string;
   star_opacity: number;
-  decor: ('skyline' | 'traveler' | 'motes')[];
+  decor: ('skyline' | 'traveler' | 'motes' | 'snow' | 'lights')[];
   decor_color: string | null;
 };
 

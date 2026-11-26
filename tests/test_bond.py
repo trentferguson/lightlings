@@ -413,6 +413,7 @@ def test_bad_traits_are_rejected():
     for fields, problem in [
         ({"hook": "lunch", "when": {"solo": True}}, "unknown hook"),
         ({"when": {"sollo": True}}, "unknown condition 'sollo'"),
+        ({"icon": "teapot"}, "unknown icon 'teapot'"),
         ({"when": {"solo": "yes"}}, "condition 'solo' expects true or false"),
         ({"when": {"hour": [22]}}, r"condition 'hour' expects \[start, end\]"),
         ({"when": {"weekday": ["funday"]}}, "unknown days"),
@@ -444,6 +445,7 @@ def test_shipped_companions_traits_and_specialties():
         signature = companion.traits[0]
         assert signature.loves and signature.min_bond == 1, f"{companion.id}'s first trait"
         assert companion.loves == signature.loves
+        assert signature.icon, f"{companion.id}'s signature trait needs an icon"
         assert all(set(t.categories()) <= categories for t in companion.traits)
         if companion.specialty != "any":
             assert set(companion.specialty) <= categories

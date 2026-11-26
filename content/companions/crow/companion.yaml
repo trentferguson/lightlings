@@ -25,6 +25,7 @@ traits:
     name: Holds a grudge
     description: Extra Bond when a clear took you 3+ tries
     loves: Hard-won clears
+    icon: skull
     hook: run
     when: { attempt: 3 }
     effect: { bond_multiplier: 1.25 }

@@ -21,6 +21,7 @@ import { ThemedText } from '@/components/themed-text';
 import { TrinketSheet } from '@/components/trinket-sheet';
 import { Card } from '@/components/ui/card';
 import { PixelHeart } from '@/components/ui/pixel-heart';
+import { isPixelIcon, PixelIcon } from '@/components/ui/pixel-icon';
 import { PixelPerk } from '@/components/ui/pixel-perk';
 import { PixelStar } from '@/components/ui/pixel-star';
 import { Screen } from '@/components/ui/screen';
@@ -200,8 +201,8 @@ export default function CustomizeScreen() {
           <TraitsSection companion={companion} companions={data?.companions ?? []} />
 
           <View style={styles.section}>
-            <SectionHeader title="Skins" color={Colors.bond} />
-            <ThemedText type="small" themeColor="textSecondary">
+            <SectionHeader plain title="Skins" />
+            <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
               Skins unlock with Bond. Tap a locked one to try it on.
             </ThemedText>
           </View>
@@ -223,8 +224,8 @@ export default function CustomizeScreen() {
           {habitats.length > 1 && (
             <>
               <View style={styles.section}>
-                <SectionHeader title="Habitats" color={Colors.accent} />
-                <ThemedText type="small" themeColor="textSecondary">
+                <SectionHeader plain title="Habitats" />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
                   Habitats unlock as you level up. Tap a locked one to visit.
                 </ThemedText>
               </View>
@@ -294,8 +295,8 @@ function Preview({
   );
 }
 
-// What makes this companion different: its traits, locked ones included so there's
-// something to aim for, with its best friend as the last row
+// What makes this companion different: its signature trait up top, then the rest (locked
+// ones included, so there's something to aim for) with its best friend as the last row
 function TraitsSection({
   companion,
   companions,
@@ -304,18 +305,19 @@ function TraitsSection({
   companions: CompanionData[];
 }) {
   const traits = companion.traits;
+  const [signature, ...rest] = traits;
   const hasFriend = bestFriendOf(companion, companions) !== null;
-  if (!traits.length && !hasFriend) return null;
+  if (!signature && !hasFriend) return null;
   const unlocked = traits.filter((t) => t.unlocked).length;
-  const next = traits
+  const next = rest
     .filter((t) => !t.unlocked && t.prestige <= companion.bond.prestige)
     .sort((a, b) => a.min_bond - b.min_bond)[0];
   return (
     <>
       <View style={styles.section}>
         <SectionHeader
+          plain
           title="Traits"
-          color={Colors.bond}
           right={
             traits.length > 1 ? (
               <ThemedText type="small" themeColor="textMuted">
@@ -325,28 +327,77 @@ function TraitsSection({
           }
         />
       </View>
-      <Card style={styles.traits}>
-        {traits.map((trait, i) => (
-          <TraitRow
-            key={trait.id}
-            trait={trait}
+      {signature && <SignatureTrait trait={signature} />}
+      {(rest.length > 0 || hasFriend) && (
+        <Card style={styles.traits}>
+          {rest.map((trait, i) => (
+            <TraitRow
+              key={trait.id}
+              trait={trait}
+              companion={companion}
+              next={trait === next}
+              divided={i > 0}
+            />
+          ))}
+          <BestFriend
             companion={companion}
-            next={trait === next}
-            divided={i > 0}
+            companions={companions}
+            style={[styles.trait, rest.length > 0 && styles.divided]}
           />
-        ))}
-        <BestFriend
-          companion={companion}
-          companions={companions}
-          style={[styles.trait, traits.length > 0 && styles.divided]}
-        />
-      </Card>
+        </Card>
+      )}
     </>
   );
 }
 
-// One trait: what it does and its value - or, locked, what unlocks it. The next one to
-// unlock counts down in hearts; one behind a prestige stays a secret.
+// Its first trait - always unlocked - with the companion's own icon
+function SignatureTrait({ trait }: { trait: Trait }) {
+  return (
+    <Card
+      style={styles.signature}
+      accessible
+      accessibilityLabel={`Signature trait, ${trait.name}: ${trait.description}, ${trait.value_label} Bond`}>
+      <View style={styles.signatureTile}>
+        {trait.icon && isPixelIcon(trait.icon) ? (
+          <PixelIcon name={trait.icon} scale={3} color={Colors.arc} />
+        ) : (
+          <PixelPerk scale={3} color={Colors.arc} />
+        )}
+      </View>
+      <View style={styles.signatureText}>
+        <View style={styles.signatureTop}>
+          <ThemedText type="label" themeColor="bond">
+            Signature
+          </ThemedText>
+          <BondPill value={trait.value_label} withUnit />
+        </View>
+        <ThemedText type="heading">{trait.name}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {trait.description}
+        </ThemedText>
+      </View>
+    </Card>
+  );
+}
+
+// "×1.2 Bond" - a trait multiplies Bond, never player XP
+function BondPill({ value, withUnit = false }: { value: string; withUnit?: boolean }) {
+  return (
+    <View style={styles.pill}>
+      <ThemedText type="pixel" themeColor="bond" style={styles.pillValue}>
+        {value}
+      </ThemedText>
+      {withUnit && (
+        <ThemedText type="smallBold" themeColor="bond" style={styles.pillUnit}>
+          Bond
+        </ThemedText>
+      )}
+    </View>
+  );
+}
+
+// One trait after the signature: what it does and its value - or, locked, what unlocks
+// it. The next one to unlock shows how close it is; one behind a prestige stays a secret.
 function TraitRow({
   trait,
   companion,
@@ -359,8 +410,10 @@ function TraitRow({
   divided: boolean;
 }) {
   const needsPrestige = !trait.unlocked && trait.prestige > companion.bond.prestige;
-  const heartsToGo = trait.min_bond - companion.bond.best_level;
+  const best = companion.bond.best_level;
+  const heartsToGo = trait.min_bond - best;
   const locked = !trait.unlocked;
+  const showProgress = next && heartsToGo > 0;
   return (
     <View
       style={[styles.trait, divided && styles.divided]}
@@ -369,32 +422,31 @@ function TraitRow({
         needsPrestige
           ? `A hidden trait. Prestige ${companion.name} to reveal it.`
           : locked
-            ? `${trait.name}, locked until Bond ${trait.min_bond}`
-            : `${trait.name}: ${trait.description}, ${trait.value_label}`
+            ? `${trait.name}: ${trait.description}. Unlocks at Bond ${trait.min_bond}, ${heartsToGo} to go`
+            : `${trait.name}: ${trait.description}, ${trait.value_label} Bond`
       }>
-      <View style={[styles.traitIcon, locked && (next ? styles.nextUp : styles.locked)]}>
-        {needsPrestige ? <PixelStar scale={3} color={Colors.accent} /> : <PixelPerk scale={2} />}
-      </View>
-      <View style={[styles.grow, locked && styles.locked]}>
-        <ThemedText type="smallBold">{needsPrestige ? '???' : trait.name}</ThemedText>
+      <View style={[styles.traitTile, locked && styles.traitTileLocked]}>
         {needsPrestige ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            Prestige {companion.name} to reveal
-          </ThemedText>
-        ) : next && heartsToGo > 0 ? (
-          <ThemedText type="small" themeColor="bond">
-            {heartsToGo} {heartsToGo === 1 ? 'heart' : 'hearts'} to go
-          </ThemedText>
+          <PixelStar scale={3} color={Colors.accent} />
         ) : (
-          <ThemedText type="small" themeColor="textSecondary">
-            {trait.description}
-          </ThemedText>
+          <View style={locked && styles.locked}>
+            <PixelPerk scale={2} color={locked ? Colors.textMuted : Colors.arc} />
+          </View>
         )}
       </View>
-      {trait.unlocked ? (
-        <ThemedText type="pixel" themeColor="bond">
-          {trait.value_label}
+      <View style={[styles.grow, locked && !next && styles.nextUp]}>
+        <ThemedText type="smallBold" themeColor={locked ? 'textSecondary' : 'text'}>
+          {needsPrestige ? '???' : trait.name}
         </ThemedText>
+        <ThemedText
+          type="small"
+          themeColor={locked ? 'textMuted' : 'textSecondary'}
+          style={styles.traitDescription}>
+          {needsPrestige ? `Prestige ${companion.name} to reveal` : trait.description}
+        </ThemedText>
+      </View>
+      {trait.unlocked ? (
+        <BondPill value={trait.value_label} />
       ) : needsPrestige ? (
         <View style={styles.req}>
           <PixelStar scale={2} color={Colors.accent} />
@@ -403,11 +455,24 @@ function TraitRow({
           </ThemedText>
         </View>
       ) : (
-        <View style={styles.req}>
-          <PixelHeart fill={1} scale={2} />
-          <ThemedText type="pixel" themeColor="bond">
-            {trait.min_bond}
-          </ThemedText>
+        // The heart and level say where it unlocks; the bar under them, how close it is
+        <View style={styles.reqStack}>
+          <View style={styles.req}>
+            <PixelHeart fill={1} scale={2} />
+            <ThemedText type="pixel" themeColor="bond">
+              {trait.min_bond}
+            </ThemedText>
+          </View>
+          {showProgress && (
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${Math.min(100, (best / trait.min_bond) * 100)}%` },
+                ]}
+              />
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -541,6 +606,9 @@ function HabitatCard({
   );
 }
 
+// Trait icon tiles - BestFriend's portrait slot under them is the same width
+const TRAIT_TILE = 40;
+
 const styles = StyleSheet.create({
   window: {
     height: PREVIEW_HEIGHT,
@@ -570,11 +638,71 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three - 4,
-    paddingVertical: Spacing.two + 2,
+    paddingVertical: Spacing.two + 1,
   },
-  traitIcon: { width: 32, alignItems: 'center' },
+  // A notch under the signature card's, so the secondary rows stay compact
+  traitDescription: { fontSize: 13, lineHeight: 18 },
+  traitTile: {
+    width: TRAIT_TILE,
+    height: TRAIT_TILE,
+    borderRadius: Radius.sm + 2,
+    backgroundColor: `${Colors.arc}1F`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  traitTileLocked: {
+    backgroundColor: 'rgba(236, 234, 244, 0.05)',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(236, 234, 244, 0.16)',
+  },
+  signature: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.three - 2,
+    borderColor: `${Colors.bond}52`,
+  },
+  signatureTile: {
+    width: 52,
+    height: 52,
+    borderRadius: Radius.md,
+    backgroundColor: `${Colors.arc}1F`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signatureText: { flex: 1, gap: 2 },
+  signatureTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.one,
+    paddingHorizontal: Spacing.two + 1,
+    paddingVertical: 1,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: `${Colors.bond}59`,
+    backgroundColor: `${Colors.bond}1F`,
+  },
+  pillValue: { lineHeight: 20 },
+  pillUnit: { fontSize: 12, lineHeight: 16 },
+  reqStack: { alignItems: 'flex-end', gap: Spacing.one + 1 },
+  progressTrack: {
+    width: 44,
+    height: 5,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.backgroundSelected,
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', borderRadius: Radius.pill, backgroundColor: Colors.bond },
   divided: { borderTopWidth: 1, borderTopColor: Colors.border },
   section: { marginTop: Spacing.two, gap: Spacing.two },
+  // Lines up with a plain SectionHeader's inset
+  caption: { paddingHorizontal: Spacing.one },
   // Exact fractions: each cell carries its own padding as the gap (a fixed gap on
   // top of % widths overflows and wraps). The negative margin re-aligns the edges.
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -GRID_GAP / 2 },

@@ -6,8 +6,9 @@ export default function TriumphsLayout() {
   return (
     <Stack
       screenOptions={{
-        // Blend the header into the page; the back button picks up the link cyan
-        headerStyle: { backgroundColor: Colors.background },
+        // Only the back button shows (link cyan), floating over the page as it scrolls under
+        // the transparent header - like Customize
+        headerTransparent: true,
         headerShadowVisible: false,
         headerTintColor: Colors.arc,
         headerTitleStyle: { fontFamily: Fonts.headingSemi, color: Colors.text },

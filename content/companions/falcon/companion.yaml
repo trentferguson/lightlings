@@ -46,6 +46,7 @@ traits:
     name: Stoop
     description: Extra Bond from runs under 15 minutes
     loves: Quick runs
+    icon: bolt
     hook: run
     when: { under_minutes: 15 }
     effect: { bond_multiplier: 1.2 }

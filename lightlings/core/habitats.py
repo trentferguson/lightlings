@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 HABITATS_KEY = "companion_habitats"
 
 # Scenery the app can draw on top of the sky (app/src/components/habitat-scene.tsx)
-DECOR = {"skyline", "traveler", "motes"}
+DECOR = {"skyline", "traveler", "motes", "snow", "lights"}
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
 
@@ -68,6 +68,8 @@ class HabitatDef(BaseModel):
         unknown = set(items) - DECOR
         if unknown:
             raise ValueError(f"unknown decor {sorted(unknown)} (the app can draw: {sorted(DECOR)})")
+        if "lights" in items and "skyline" not in items:
+            raise ValueError("lights hang on the skyline's roofs, so they need skyline too")
         return items
 
 
