@@ -34,6 +34,8 @@ from lightlings.web.routers import (
     celebrations_router,
     companions_router,
     content_router,
+    demo_page_router,
+    demo_router,
     expeditions_router,
     goals_router,
     health_router,
@@ -167,6 +169,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
         settings_router,
     ):
         app.include_router(router, prefix="/api", dependencies=[Depends(user_database)])
+
+    if not config.hosted:
+        # The demo control panel; 404s unless the database is demo.sqlite
+        app.include_router(demo_page_router, dependencies=[Depends(local_database)])
+        app.include_router(demo_router, prefix="/api", dependencies=[Depends(user_database)])
 
     return app
 

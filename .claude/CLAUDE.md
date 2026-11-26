@@ -120,6 +120,9 @@ uv pip compile lightlings/requirements.in --universal --python-version 3.12 --ge
 .venv\Scripts\python -m lightlings --demo grant-bond engram [--xp N]   # default: exactly enough for max Bond (to try Prestige)
 # Guards: seeding refuses unless the DB file is demo.sqlite; simulate refuses unless the
 # linked account is the demo account (membership id 0). Sync is disabled for the demo account.
+# Demo panel: http://<server>:8000/demo while serving demo.sqlite - buttons for all of the above
+# plus manual goal checks and history mode (web/routers/demo.py + web/demo_panel.html; self-host
+# only, 404 on any other database; asks for LL_API_TOKEN if one is set)
 
 # App (from app/)
 npx expo start --clear          # scan QR with iPhone camera; Expo Go must be signed in to the same Expo account

@@ -4,6 +4,8 @@ from .bounties import router as bounties_router
 from .celebrations import router as celebrations_router
 from .companions import router as companions_router
 from .content import router as content_router
+from .demo import page_router as demo_page_router
+from .demo import router as demo_router
 from .expeditions import router as expeditions_router
 from .goals import router as goals_router
 from .health import router as health_router
@@ -20,6 +22,8 @@ __all__ = [
     "celebrations_router",
     "companions_router",
     "content_router",
+    "demo_page_router",
+    "demo_router",
     "expeditions_router",
     "goals_router",
     "health_router",

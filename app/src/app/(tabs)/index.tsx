@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -14,6 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BountiesCard } from '@/components/bounties-card';
 import { CompanionHero } from '@/components/companion-hero';
 import { CompanionSheet } from '@/components/companion-sheet';
+import { FloatingReward } from '@/components/floating-reward';
 import { FALLBACK_HABITAT } from '@/components/habitat-scene';
 import { PlayerBanner } from '@/components/player-banner';
 import { SyncBanner } from '@/components/sync-banner';
@@ -62,11 +63,24 @@ export default function HomeScreen() {
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [granting, setGranting] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
+  const rewardCount = useRef(0);
+  // `id` replays the floating pill for each new reward (a corrected text keeps it)
   const [bondMessage, setBondMessage] = useState<{
-    text: string;
+    id: number;
+    // The badge's short text ("+50 Bond") and the sentence VoiceOver reads
+    label: string;
+    spoken: string;
     error: boolean;
     from: 'bounty' | 'wish';
   } | null>(null);
+
+  // Same for the sync result ("Up to date", "2 new completions!") once the sync is done;
+  // the running "Syncing… 250 activities" stays while it goes
+  useEffect(() => {
+    if (!syncMessage || syncing) return;
+    const t = setTimeout(() => setSyncMessage(null), syncMessage.error ? 6000 : 3500);
+    return () => clearTimeout(t);
+  }, [syncMessage, syncing]);
 
   // The Bond message is a moment, not a fixture - it fades after a few seconds (errors
   // linger a little longer so there's time to read them)
@@ -77,7 +91,13 @@ export default function HomeScreen() {
   }, [bondMessage]);
 
   const rewardMessage = (name: string, reachedLevel: number | null, xp: number) =>
-    reachedLevel ? `${name} reached Bond ${reachedLevel}!` : `+${xp} Bond for ${name}`;
+    reachedLevel
+      ? { label: `Bond ${reachedLevel}!`, spoken: `${name} reached Bond ${reachedLevel}!` }
+      : { label: `+${xp} Bond`, spoken: `+${xp} Bond for ${name}` };
+  const errorMessage = (e: unknown) => {
+    const text = e instanceof Error ? e.message : String(e);
+    return { label: text, spoken: text, error: true };
+  };
 
   // Bounty claims and wish grants celebrate the moment they're tapped: the Bond they add
   // is known here, so the hop, haptic and message don't wait for the server
@@ -91,7 +111,8 @@ export default function HomeScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setCelebrate((n) => n + 1);
     setBondMessage({
-      text: rewardMessage(companion?.name ?? 'Your companion', levelsUp ? bond.level + 1 : null, xp),
+      id: ++rewardCount.current,
+      ...rewardMessage(companion?.name ?? 'Your companion', levelsUp ? bond.level + 1 : null, xp),
       error: false,
       from,
     });
@@ -104,8 +125,10 @@ export default function HomeScreen() {
       companions.data?.companions.find((c) => c.id === result.companion_id)?.name ??
       'Your companion';
     const leveled = result.bond_after.level > result.bond_before.level;
-    const text = rewardMessage(name, leveled ? result.bond_after.level : null, result.bond_xp);
-    setBondMessage((m) => (m && !m.error && m.from === from && m.text !== text ? { ...m, text } : m));
+    const message = rewardMessage(name, leveled ? result.bond_after.level : null, result.bond_xp);
+    setBondMessage((m) =>
+      m && !m.error && m.from === from && m.label !== message.label ? { ...m, ...message } : m,
+    );
     companions.mutate((d) => ({
       ...d,
       companions: d.companions.map((c) =>
@@ -125,7 +148,7 @@ export default function HomeScreen() {
       settleReward(await api.claimBounty(bounty.id), 'bounty');
       requestCelebrationCheck();
     } catch (e) {
-      setBondMessage({ text: e instanceof Error ? e.message : String(e), error: true, from: 'bounty' });
+      setBondMessage({ id: ++rewardCount.current, ...errorMessage(e), from: 'bounty' });
     } finally {
       setClaimingId(null);
       // Unlocks that follow Bond (skins, traits) and the bounty's real state
@@ -146,7 +169,7 @@ export default function HomeScreen() {
       wish.mutate(() => result.next);
       requestCelebrationCheck();
     } catch (e) {
-      setBondMessage({ text: e instanceof Error ? e.message : String(e), error: true, from: 'wish' });
+      setBondMessage({ id: ++rewardCount.current, ...errorMessage(e), from: 'wish' });
       wish.reloadQuietly();
     } finally {
       setGranting(false);
@@ -269,12 +292,14 @@ export default function HomeScreen() {
             />
           )}
           {syncMessage && (
-            <ThemedText
-              type="small"
-              themeColor={syncMessage.error ? 'danger' : 'textSecondary'}
-              style={styles.center}>
-              {syncMessage.text}
-            </ThemedText>
+            <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(400)}>
+              <ThemedText
+                type="small"
+                themeColor={syncMessage.error ? 'danger' : 'textSecondary'}
+                style={styles.center}>
+                {syncMessage.text}
+              </ThemedText>
+            </Animated.View>
           )}
 
           {summary.loading && <ActivityIndicator color={Colors.textSecondary} />}
@@ -306,20 +331,39 @@ export default function HomeScreen() {
               {swapError && <ErrorCard message={swapError} />}
 
               {/* Stays up after the day's last wish - it shows the finished constellation */}
+              {/* The reward floats over its card instead of taking a line of the page */}
               {active && wish.data && (
-                <WishCard
-                  state={wish.data}
-                  companion={active.companion}
-                  granting={granting}
-                  onGrant={grantWish}
-                />
+                <View>
+                  <WishCard
+                    state={wish.data}
+                    companion={active.companion}
+                    granting={granting}
+                    onGrant={grantWish}
+                  />
+                  {bondMessage?.from === 'wish' && (
+                    <FloatingReward
+                      key={bondMessage.id}
+                      label={bondMessage.label}
+                      spoken={bondMessage.spoken}
+                      error={bondMessage.error}
+                    />
+                  )}
+                </View>
               )}
-              {bondMessage?.from === 'wish' && <BondMessage {...bondMessage} />}
 
               {bounties.data && bounties.data.bounties.length > 0 && (
-                <BountiesCard data={bounties.data} claimingId={claimingId} onClaim={claim} />
+                <View style={styles.bounties}>
+                  <BountiesCard data={bounties.data} claimingId={claimingId} onClaim={claim} />
+                  {bondMessage?.from === 'bounty' && (
+                    <FloatingReward
+                      key={bondMessage.id}
+                      label={bondMessage.label}
+                      spoken={bondMessage.spoken}
+                      error={bondMessage.error}
+                    />
+                  )}
+                </View>
               )}
-              {bondMessage?.from === 'bounty' && <BondMessage {...bondMessage} />}
 
               <SectionHeader plain title="Recent" />
               {data.recent.length === 0 ? (
@@ -405,16 +449,6 @@ function FeedRow({ item }: { item: FeedItem }) {
   );
 }
 
-function BondMessage({ text, error }: { text: string; error: boolean }) {
-  return (
-    <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(400)}>
-      <ThemedText type="smallBold" themeColor={error ? 'danger' : 'bond'} style={styles.center}>
-        {text}
-      </ThemedText>
-    </Animated.View>
-  );
-}
-
 function ErrorCard({ message }: { message: string }) {
   return (
     <Card>
@@ -434,6 +468,8 @@ const styles = StyleSheet.create({
     paddingBottom: BottomTabInset + Spacing.four,
   },
   center: { textAlign: 'center' },
+  // BountiesCard is a header + card pair; keep the page's gap between them
+  bounties: { gap: Spacing.three },
   feed: { gap: 0, paddingVertical: Spacing.one },
   separated: { borderTopWidth: 1, borderTopColor: Colors.border },
   feedRow: {
