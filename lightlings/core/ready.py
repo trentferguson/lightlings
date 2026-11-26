@@ -84,7 +84,7 @@ def check_content(catalog: Catalog | None = None) -> None:
     # objectives against the catalog). Runs once per process, warnings only.
     from .expeditions import expedition_sources, get_expedition_rules
     from .trinkets import check_sources
-    from .triumphs import check_catalog
+    from .triumphs import check_objectives
 
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
@@ -96,6 +96,6 @@ def check_content(catalog: Catalog | None = None) -> None:
             db.flush()
             rules = get_expedition_rules()
             check_sources(db, expedition_sources(rules))
-            check_catalog(db)
+            check_objectives(db)
     finally:
         engine.dispose()
