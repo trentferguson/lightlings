@@ -61,6 +61,7 @@ export default function HomeScreen() {
   const [picking, setPicking] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [granting, setGranting] = useState(false);
+  const [swapError, setSwapError] = useState<string | null>(null);
   const [bondMessage, setBondMessage] = useState<{
     text: string;
     error: boolean;
@@ -75,47 +76,98 @@ export default function HomeScreen() {
     return () => clearTimeout(t);
   }, [bondMessage]);
 
-  // Shared by bounty claims and wish grants: celebrate, then say what was earned
-  const awardBond = (result: ClaimResponse, from: 'bounty' | 'wish') => {
-    const name = active?.companion.name ?? 'Your companion';
-    const leveled = result.bond_after.level > result.bond_before.level;
+  const rewardMessage = (name: string, reachedLevel: number | null, xp: number) =>
+    reachedLevel ? `${name} reached Bond ${reachedLevel}!` : `+${xp} Bond for ${name}`;
+
+  // Bounty claims and wish grants celebrate the moment they're tapped: the Bond they add
+  // is known here, so the hop, haptic and message don't wait for the server
+  const celebrateReward = (xp: number, from: 'bounty' | 'wish') => {
+    const companion = active?.companion;
+    const bond = companion?.bond;
+    const levelsUp =
+      bond != null &&
+      bond.xp_for_next_level !== null &&
+      bond.xp_into_level + xp >= bond.xp_for_next_level;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setCelebrate((n) => n + 1);
     setBondMessage({
-      text: leveled
-        ? `${name} reached Bond ${result.bond_after.level}!`
-        : `+${result.bond_xp} Bond for ${name}`,
+      text: rewardMessage(companion?.name ?? 'Your companion', levelsUp ? bond.level + 1 : null, xp),
       error: false,
       from,
     });
   };
 
+  // The server's answer: the companion's new Bond straight in, and the message corrected
+  // only if it saw something different (a level-up we couldn't foresee)
+  const settleReward = (result: ClaimResponse, from: 'bounty' | 'wish') => {
+    const name =
+      companions.data?.companions.find((c) => c.id === result.companion_id)?.name ??
+      'Your companion';
+    const leveled = result.bond_after.level > result.bond_before.level;
+    const text = rewardMessage(name, leveled ? result.bond_after.level : null, result.bond_xp);
+    setBondMessage((m) => (m && !m.error && m.from === from && m.text !== text ? { ...m, text } : m));
+    companions.mutate((d) => ({
+      ...d,
+      companions: d.companions.map((c) =>
+        c.id === result.companion_id ? { ...c, bond: result.bond_after } : c,
+      ),
+    }));
+  };
+
   const claim = async (bounty: Bounty) => {
     setClaimingId(bounty.id);
-    setBondMessage(null);
+    celebrateReward(bounty.bond_xp, 'bounty');
+    bounties.mutate((d) => ({
+      ...d,
+      bounties: d.bounties.map((b) => (b.id === bounty.id ? { ...b, claimed: true } : b)),
+    }));
     try {
-      awardBond(await api.claimBounty(bounty.id), 'bounty');
-      await Promise.all([bounties.reloadQuietly(), companions.reloadQuietly()]);
+      settleReward(await api.claimBounty(bounty.id), 'bounty');
       requestCelebrationCheck();
     } catch (e) {
       setBondMessage({ text: e instanceof Error ? e.message : String(e), error: true, from: 'bounty' });
     } finally {
       setClaimingId(null);
+      // Unlocks that follow Bond (skins, traits) and the bounty's real state
+      bounties.reloadQuietly();
+      companions.reloadQuietly();
     }
   };
 
   const grantWish = async () => {
+    const current = wish.data?.wish;
+    if (!current || granting) return;
     setGranting(true);
-    setBondMessage(null);
+    celebrateReward(current.bond_xp, 'wish');
     try {
-      awardBond(await api.grantWish(), 'wish');
-      await Promise.all([wish.reloadQuietly(), companions.reloadQuietly()]);
+      const result = await api.grantWish();
+      settleReward(result, 'wish');
+      // The grant already says what the next wish is - no second request for it
+      wish.mutate(() => result.next);
       requestCelebrationCheck();
     } catch (e) {
       setBondMessage({ text: e instanceof Error ? e.message : String(e), error: true, from: 'wish' });
+      wish.reloadQuietly();
     } finally {
       setGranting(false);
+      companions.reloadQuietly();
     }
+  };
+
+  // The picker closes and the new companion shows at once; the save follows behind
+  const swap = (companion: CompanionData) => {
+    setSwapError(null);
+    companions.mutate((d) => ({
+      ...d,
+      active: { companion_id: companion.id, variant_id: companion.look },
+    }));
+    api
+      .setActiveCompanion({ companion_id: companion.id })
+      .then(
+        () => wish.reloadQuietly(),
+        (e: unknown) => setSwapError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => companions.reloadQuietly());
   };
 
   const sync = async () => {
@@ -249,11 +301,9 @@ export default function HomeScreen() {
                 companions={companions.data?.companions ?? []}
                 activeId={companions.data?.active?.companion_id ?? null}
                 onClose={() => setPicking(false)}
-                onSwapped={() => {
-                  companions.reloadQuietly();
-                  wish.reloadQuietly();
-                }}
+                onChoose={swap}
               />
+              {swapError && <ErrorCard message={swapError} />}
 
               {/* Stays up after the day's last wish - it shows the finished constellation */}
               {active && wish.data && (

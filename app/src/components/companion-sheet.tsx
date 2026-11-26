@@ -1,10 +1,10 @@
 // The companion picker: a sheet that slides up from Home when you tap the companion's
 // name. One row per companion, in the look you last gave it, with what it loves and its
-// Bond. Tap one to bring it along. Away and locked companions are shown but can't be
-// picked. Dressing a companion up happens on Customize (customize.tsx).
+// Bond. Tap one to bring it along: the sheet closes at once and Home shows the swap while
+// it saves. Away and locked companions are shown but can't be picked. Dressing a
+// companion up happens on Customize (customize.tsx).
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,7 +14,7 @@ import { PixelHeart } from '@/components/ui/pixel-heart';
 import { PixelPerk } from '@/components/ui/pixel-perk';
 import { Tag } from '@/components/ui/tag';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { api, type CompanionData } from '@/lib/api';
+import type { CompanionData } from '@/lib/api';
 import { isAway } from '@/lib/expeditions';
 import { timeUntil } from '@/lib/format';
 
@@ -23,33 +23,19 @@ type Props = {
   companions: CompanionData[];
   activeId: string | null;
   onClose: () => void;
-  onSwapped: () => void;
+  // Home shows the swap straight away and saves it
+  onChoose: (companion: CompanionData) => void;
 };
 
-export function CompanionSheet({ visible, companions, activeId, onClose, onSwapped }: Props) {
+export function CompanionSheet({ visible, companions, activeId, onClose, onChoose }: Props) {
   const insets = useSafeAreaInsets();
-  const [saving, setSaving] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (visible) setError(null);
-  }, [visible]);
 
   const unlocked = companions.filter((c) => c.unlocked).length;
 
-  const choose = async (companion: CompanionData) => {
-    if (saving) return;
-    setSaving(companion.id);
-    setError(null);
-    try {
-      await api.setActiveCompanion({ companion_id: companion.id });
-      Haptics.selectionAsync();
-      onSwapped();
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(null);
-    }
+  const choose = (companion: CompanionData) => {
+    Haptics.selectionAsync();
+    onChoose(companion);
+    onClose();
   };
 
   return (
@@ -82,12 +68,6 @@ export function CompanionSheet({ visible, companions, activeId, onClose, onSwapp
             </Pressable>
           </View>
 
-          {error && (
-            <ThemedText type="small" themeColor="danger">
-              {error}
-            </ThemedText>
-          )}
-
           <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
             <View style={styles.rows}>
               {companions.map((companion) => (
@@ -95,7 +75,6 @@ export function CompanionSheet({ visible, companions, activeId, onClose, onSwapp
                   key={companion.id}
                   companion={companion}
                   active={companion.id === activeId}
-                  saving={saving === companion.id}
                   onPress={() => choose(companion)}
                 />
               ))}
@@ -110,12 +89,10 @@ export function CompanionSheet({ visible, companions, activeId, onClose, onSwapp
 function CompanionRow({
   companion,
   active,
-  saving,
   onPress,
 }: {
   companion: CompanionData;
   active: boolean;
-  saving: boolean;
   onPress: () => void;
 }) {
   const look = companion.variants.find((v) => v.id === companion.look);
@@ -125,7 +102,7 @@ function CompanionRow({
   return (
     <Pressable
       onPress={onPress}
-      disabled={locked || active || away || saving}
+      disabled={locked || active || away}
       accessibilityRole="button"
       accessibilityState={{ selected: active, disabled: locked || away }}
       accessibilityLabel={
@@ -150,11 +127,6 @@ function CompanionRow({
           // Only the one with you moves - seven animated sprites made the sheet slow to open
           still={!active}
         />
-        {saving && (
-          <View style={styles.saving}>
-            <ActivityIndicator color={Colors.text} />
-          </View>
-        )}
       </View>
 
       <View style={styles.meta}>
@@ -245,16 +217,6 @@ const styles = StyleSheet.create({
     experimental_backgroundImage:
       'radial-gradient(circle at 50% 60%, rgba(130, 219, 255, 0.14) 0%, rgba(27, 32, 64, 0.9) 70%)',
     backgroundColor: '#1A1D33',
-  },
-  saving: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(16, 18, 29, 0.5)',
   },
   meta: { flex: 1, gap: 2, minWidth: 0 },
   loves: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },

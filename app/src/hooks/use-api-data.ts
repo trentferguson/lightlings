@@ -12,22 +12,39 @@ export function useApiData<T>(fetcher: () => Promise<T>) {
   const [data, setData] = useState<T | null>(() => cachedResponse(fetcher) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const hasData = useRef(false);
+  // Bumped by mutate: a load that started before a local change would undo it, so its
+  // answer is dropped (the reload after the save brings the server's version)
+  const generation = useRef(0);
 
   const load = useCallback(
     async (showSpinner: boolean) => {
       if (showSpinner) setRefreshing(true);
+      const started = generation.current;
       try {
         const value = await fetcher();
+        if (started !== generation.current) return;
         rememberResponse(fetcher, value);
         setData(value);
-        hasData.current = true;
         setError(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         if (showSpinner) setRefreshing(false);
       }
+    },
+    [fetcher],
+  );
+
+  // Show a change before the server confirms it (optimistic). Other screens see it too.
+  const mutate = useCallback(
+    (update: (current: T) => T) => {
+      generation.current += 1;
+      setData((current) => {
+        if (current === null) return current;
+        const next = update(current);
+        rememberResponse(fetcher, next);
+        return next;
+      });
     },
     [fetcher],
   );
@@ -48,5 +65,6 @@ export function useApiData<T>(fetcher: () => Promise<T>) {
     loading: data === null && error === null,
     reload: () => load(true),
     reloadQuietly: () => load(false),
+    mutate,
   };
 }
