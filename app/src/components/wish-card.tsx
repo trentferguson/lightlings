@@ -13,8 +13,8 @@ import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated'
 import { NightSky } from '@/components/night-sky';
 import { ThemedText } from '@/components/themed-text';
 import { WishConstellation } from '@/components/wish-constellation';
+import { BondBadge } from '@/components/ui/bond-badge';
 import { PixelBox } from '@/components/ui/pixel-box';
-import { PixelHeart } from '@/components/ui/pixel-heart';
 import { PixelStar } from '@/components/ui/pixel-star';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import type { CompanionData, WishPart, WishState } from '@/lib/api';
@@ -25,12 +25,6 @@ import { timeUntil } from '@/lib/format';
 const BORDER = '#73588E';
 const INNER = '#17132A';
 const READY = { border: Colors.void, inner: '#1F1838' };
-const REWARD = {
-  border: '#9A587A',
-  borderReady: Colors.bond,
-  fill: '#33213A',
-  fillReady: '#45284A',
-};
 const STEP = 3;
 const STARLIGHT = '#F3E2FF';
 const QUOTE = '#F1ECFF';
@@ -135,23 +129,12 @@ export function WishCard({ state, companion, granting, onGrant }: Props) {
       </PixelBox>
 
       {wish && (
-        <PixelBox
-          fill={ready ? REWARD.borderReady : REWARD.border}
-          cut={Colors.background}
+        <BondBadge
+          label={`+${wish.bond_xp}`}
+          bright={ready}
           cutBottom={inner}
-          step={2}
-          style={styles.rewardFrame}>
-          <PixelBox
-            fill={ready ? REWARD.fillReady : REWARD.fill}
-            cut={ready ? REWARD.borderReady : REWARD.border}
-            step={2}
-            style={styles.reward}>
-            <PixelHeart fill={1} scale={2} />
-            <ThemedText type="pixel" themeColor="bond" style={styles.rewardText}>
-              +{wish.bond_xp}
-            </ThemedText>
-          </PixelBox>
-        </PixelBox>
+          style={styles.rewardFrame}
+        />
       )}
     </Pressable>
   );
@@ -288,15 +271,7 @@ const styles = StyleSheet.create({
     color: STARLIGHT,
   },
   spinner: { alignSelf: 'flex-start', height: 18 },
-  rewardFrame: { position: 'absolute', top: -11, right: 14, padding: 2 },
-  reward: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one + 1,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-  },
-  rewardText: { fontSize: 17, lineHeight: 18 },
+  rewardFrame: { position: 'absolute', top: -11, right: 14 },
   nameplate: {
     position: 'absolute',
     top: -11,

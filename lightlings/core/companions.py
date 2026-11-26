@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 import string
@@ -258,10 +260,29 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
 
 
 _companions: list[Companion] = []
+# Changes whenever any sprite or line does, so the app knows its downloaded copy is stale
+_assets_version = ""
+
+
+def assets_view(companion: Companion) -> dict:
+    # What only changes with the content: the sprite and the speech lines (~95% of a
+    # companion's API view), so the app downloads them once per version
+    return {
+        "width": companion.width,
+        "height": companion.height,
+        "palette": companion.palette,
+        "frames": companion.frames,
+        "idle_ms": companion.idle_ms,
+        "lines": companion.lines,
+    }
+
+
+def assets_version() -> str:
+    return _assets_version
 
 
 def load_companions(folder: Path | None = None) -> list[Companion]:
-    global _companions
+    global _companions, _assets_version
     folder = folder or get_companions_dir()
     shared_lines = load_shared_lines(folder)
     loaded = []
@@ -271,6 +292,8 @@ def load_companions(folder: Path | None = None) -> list[Companion]:
         except Exception as exc:
             logger.error("Skipping companion '%s': %s", sub.name, exc)
     _companions = sorted(loaded, key=lambda c: (c.unlock_level, c.name))
+    assets = json.dumps({c.id: assets_view(c) for c in _companions}, sort_keys=True)
+    _assets_version = hashlib.sha256(assets.encode()).hexdigest()[:16]
     logger.info("Companions loaded: %s", ", ".join(c.id for c in _companions) or "none")
     return _companions
 

@@ -32,6 +32,7 @@ import { useApiData } from '@/hooks/use-api-data';
 import {
   api,
   type CompanionData,
+  type CompanionsResponse,
   type CompanionVariant,
   type DisplaySpot,
   type Habitat,
@@ -45,10 +46,19 @@ const PREVIEW_HEIGHT = 250;
 const THUMB_HEIGHT = 96;
 const SPOT_NOTE_MS = 2500;
 
+// One companion changed in the list, for showing a change before the server confirms it
+function withCompanion(id: string, change: (c: CompanionData) => CompanionData) {
+  return (data: CompanionsResponse): CompanionsResponse => ({
+    ...data,
+    companions: data.companions.map((c) => (c.id === id ? change(c) : c)),
+  });
+}
+
 export default function CustomizeScreen() {
   const companions = useApiData(api.companions);
   const collection = useApiData(api.trinkets);
-  const [saving, setSaving] = useState(false);
+  const [prestiging, setPrestiging] = useState(false);
+  const saves = useRef<Promise<void>>(Promise.resolve());
   const [error, setError] = useState<string | null>(null);
   // A locked skin / habitat being "tried on" in the preview (never equipped)
   const [tryingSkin, setTryingSkin] = useState<string | null>(null);
@@ -66,43 +76,70 @@ export default function CustomizeScreen() {
   const companion = data?.companions.find((c) => c.id === active?.companion_id);
   const habitats = data?.habitats ?? [];
 
-  // Shared by skins and habitats: save, celebrate with a hop, refresh
-  const save = async (action: () => Promise<unknown>) => {
-    if (saving) return;
-    setSaving(true);
+  // Skins, habitats, names and trinkets: the change shows (with a hop) the moment you tap,
+  // and saves behind it. Saves run one at a time in tap order; once the last one lands the
+  // screen reloads, which also puts things right if one failed (its error shows).
+  const save = (
+    apply: (data: CompanionsResponse) => CompanionsResponse,
+    action: () => Promise<unknown>,
+  ) => {
     setError(null);
-    try {
-      await action();
-      Haptics.selectionAsync();
-      setHop((n) => n + 1);
-      await companions.reloadQuietly();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
+    companions.mutate(apply);
+    Haptics.selectionAsync();
+    setHop((n) => n + 1);
+    const run = saves.current.then(action).then(
+      () => {},
+      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+    );
+    saves.current = run;
+    run.then(() => {
+      if (saves.current === run) companions.reloadQuietly();
+    });
   };
 
   const wearSkin = (variant: CompanionVariant) => {
     if (!companion) return;
     setTryingSkin(null);
-    save(() => api.setActiveCompanion({ companion_id: companion.id, variant_id: variant.id }));
+    save(
+      (d) => ({
+        ...withCompanion(companion.id, (c) => ({ ...c, look: variant.id }))(d),
+        active: { companion_id: companion.id, variant_id: variant.id },
+      }),
+      () => api.setActiveCompanion({ companion_id: companion.id, variant_id: variant.id }),
+    );
   };
   const moveIn = (habitat: Habitat) => {
     if (!companion) return;
     setTryingHabitat(null);
-    save(() => api.setHabitat(companion.id, habitat.id));
+    save(
+      withCompanion(companion.id, (c) => ({ ...c, habitat: habitat.id })),
+      () => api.setHabitat(companion.id, habitat.id),
+    );
   };
   const rename = (name: string | null) => {
     if (!companion) return;
-    save(() => api.renameCompanion(companion.id, name));
+    save(
+      // Blank goes back to the species; the server trims and checks it, and the reload
+      // after the save shows exactly what it kept
+      withCompanion(companion.id, (c) => ({ ...c, name: name?.trim() || c.species })),
+      () => api.renameCompanion(companion.id, name),
+    );
   };
-  const doPrestige = () => {
-    if (!companion) return;
-    save(async () => {
+  // The one change that waits for the server: it works out the new Bond, and it's a moment
+  const doPrestige = async () => {
+    if (!companion || prestiging) return;
+    setPrestiging(true);
+    setError(null);
+    try {
       await api.prestige(companion.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    });
+      setHop((n) => n + 1);
+      await companions.reloadQuietly();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPrestiging(false);
+    }
   };
   const openSpot = (spot: DisplaySpot) => {
     Haptics.selectionAsync();
@@ -124,7 +161,10 @@ export default function CustomizeScreen() {
     const next = { right: display.right?.id ?? null, left: display.left?.id ?? null };
     next[spot] = trinket?.id ?? null;
     setChoosing(null);
-    save(() => api.setDisplay(companion.id, next));
+    save(
+      withCompanion(companion.id, (c) => ({ ...c, display: { ...c.display, [spot]: trinket } })),
+      () => api.setDisplay(companion.id, next),
+    );
   };
   const refresh = () => {
     collection.reload();
@@ -188,14 +228,14 @@ export default function CustomizeScreen() {
             <NameEditor
               companion={companion}
               maxLength={data?.max_name_length ?? 16}
-              busy={saving}
+              busy={false}
               onSave={rename}
             />
             <BondHearts bond={companion.bond} inline />
           </View>
 
           {companion.bond.xp_for_next_level === null && (
-            <PrestigeCard companion={companion} busy={saving} onPrestige={doPrestige} />
+            <PrestigeCard companion={companion} busy={prestiging} onPrestige={doPrestige} />
           )}
 
           <TraitsSection companion={companion} companions={data?.companions ?? []} />
@@ -532,7 +572,7 @@ function Swatch({
       style={({ pressed }) => [styles.third, pressed && styles.pressed]}>
       <Card style={[styles.swatch, equipped && styles.equipped, tryingOn && styles.tryingSkin]}>
         <View style={!variant.unlocked && styles.locked}>
-          <Companion companion={companion} variant={variant} scale={SWATCH_SCALE} />
+          <Companion companion={companion} variant={variant} scale={SWATCH_SCALE} still />
         </View>
         <ThemedText type="small" themeColor={equipped ? 'arc' : 'text'} numberOfLines={1}>
           {variant.name}

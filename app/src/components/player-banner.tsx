@@ -126,7 +126,7 @@ export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title, 
           style={({ pressed }) => [styles.title, pressed && styles.pressedSoft]}>
           {title ? (
             <>
-              <SealGlyph icon={title.icon} color={title.color} scale={2} />
+              <SealGlyph art={title.art} color={title.color} />
               <ThemedText type="smallBold" numberOfLines={1} style={{ color: title.color }}>
                 {title.title}
               </ThemedText>

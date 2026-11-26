@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from lightlings.core.bond import load_bond_rules
 from lightlings.core.bounties import load_bounties
@@ -33,6 +34,8 @@ from lightlings.web.routers import (
     celebrations_router,
     companions_router,
     content_router,
+    demo_page_router,
+    demo_router,
     expeditions_router,
     goals_router,
     health_router,
@@ -126,6 +129,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
         except ValueError as exc:
             raise StartupError(str(exc)) from None
 
+    # JSON squashes ~5-10x; production's Caddy compresses too, but self-host is served
+    # straight from uvicorn. Small responses aren't worth the CPU.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
     # Lets the Expo web preview (a browser page on localhost:8081) call the API. The
     # phone app doesn't need this - only browsers enforce CORS. Limited to localhost
     # pages so other sites you visit can't reach your API.
@@ -162,6 +169,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
         settings_router,
     ):
         app.include_router(router, prefix="/api", dependencies=[Depends(user_database)])
+
+    if not config.hosted:
+        # The demo control panel; 404s unless the database is demo.sqlite
+        app.include_router(demo_page_router, dependencies=[Depends(local_database)])
+        app.include_router(demo_router, prefix="/api", dependencies=[Depends(user_database)])
 
     return app
 

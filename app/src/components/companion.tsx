@@ -42,6 +42,9 @@ type Props = {
   // Draw every solid pixel in this one color, frozen on the first frame -
   // how locked companions show in the collection
   silhouette?: string;
+  // Frozen on its first frame: for lists of companions (the picker, skin swatches),
+  // where only one needs to move and each animated one costs every frame it has
+  still?: boolean;
 };
 
 export function Companion({
@@ -53,10 +56,11 @@ export function Companion({
   silhouette,
   asleep = false,
   happy = false,
+  still = false,
 }: Props) {
   const scale = scaleProp ?? Math.max(1, Math.round(DISPLAY_SIZE / companion.width));
   // Silhouettes stay still, same as when the user asks for reduced motion
-  const reduceMotion = useReducedMotion() || silhouette !== undefined;
+  const reduceMotion = useReducedMotion() || silhouette !== undefined || still;
   const [idleIndex, setIdleIndex] = useState(0);
   const [blinking, setBlinking] = useState(false);
   const [hopping, setHopping] = useState(false);
@@ -164,16 +168,20 @@ export function Companion({
 
   const currentLayer = layers.layerOf[companion.frames.indexOf(current)] ?? 0;
 
-  // Every distinct frame is drawn once and stacked; switching frames only flips opacity,
-  // since rebuilding a 64x64 SVG twice a second would be wasted work.
+  // Animated, every distinct frame is drawn once and stacked; switching frames only flips
+  // opacity, since rebuilding a 64x64 SVG twice a second would be wasted work. Without
+  // motion only the frame on show is drawn (a rare hop just redraws it).
+  const shown = reduceMotion
+    ? [{ frame: layers.unique[currentLayer], layer: currentLayer }]
+    : layers.unique.map((frame, layer) => ({ frame, layer }));
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityLabel={companion.name}>
       <Animated.View
         style={[{ width: companion.width * scale, height: companion.height * scale }, liftStyle]}>
-        {layers.unique.map((frame, i) => (
+        {shown.map(({ frame, layer }) => (
           <View
-            key={i}
-            style={[StyleSheet.absoluteFill, { opacity: i === currentLayer ? 1 : 0 }]}>
+            key={layer}
+            style={[StyleSheet.absoluteFill, { opacity: layer === currentLayer ? 1 : 0 }]}>
             <PixelSprite
               rows={frame.rows}
               palette={palette}

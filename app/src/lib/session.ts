@@ -4,6 +4,8 @@ import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
+import { clearApiCache } from '@/lib/api-cache';
+
 // loading: not known yet. not-needed: a self-hosted server (no sign-in).
 // unreachable: no token and the server didn't answer, so we can't tell which.
 export type AuthStatus = 'loading' | 'signed-in' | 'signed-out' | 'not-needed' | 'unreachable';
@@ -79,12 +81,14 @@ export async function loadSession(probeMode: () => Promise<'hosted' | 'selfhost'
 
 export async function saveSession(value: string) {
   await storage.set(value);
+  clearApiCache();
   token = value;
   setStatus('signed-in');
 }
 
 export async function clearSession() {
   await storage.remove().catch(() => {});
+  clearApiCache();
   token = null;
   setStatus('signed-out');
 }
