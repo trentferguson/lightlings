@@ -1,0 +1,11 @@
+# Keeps the workflow actions pinned by commit SHA up to date (a PR per bump, into develop)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    # Wait a week before proposing a brand-new release
+    cooldown:
+      default-days: 7

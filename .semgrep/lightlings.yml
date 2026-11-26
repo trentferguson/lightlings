@@ -1,0 +1,14 @@
+rules:
+  - id: lightlings-sql-built-from-string
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Raw SQL must use bound parameters, never an f-string or .format(), which is SQL injection.
+      Write text("... :name") and pass {"name": value}.
+    pattern-either:
+      - pattern: $DB.execute(f"...")
+      - pattern: $DB.exec_driver_sql(f"...")
+      - pattern: text(f"...")
+      - pattern: $DB.execute("...".format(...))
+      - pattern: $DB.exec_driver_sql("...".format(...))
+      - pattern: text("...".format(...))

@@ -97,6 +97,7 @@ lightlings/
 .venv\Scripts\python -m lightlings progress  # completion table + XP
 .venv\Scripts\python -m pytest
 .venv\Scripts\ruff check .
+uvx semgrep scan --metrics off --error --config .semgrep/lightlings.yml --config p/python --config p/fastapi --config p/typescript --config p/react --config p/secrets --config p/dockerfile --config p/owasp-top-ten .   # security scan; CI runs the same, custom rules live in .semgrep/
 # Dependencies: edit lightlings/requirements.in, never requirements.txt (pinned + hashed), then:
 uv pip compile lightlings/requirements.in --universal --python-version 3.12 --generate-hashes -o lightlings/requirements.txt
 
