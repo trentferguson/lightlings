@@ -7,6 +7,12 @@
     "icon": "./assets/images/icon.png",
     "scheme": "lightlings",
     "userInterfaceStyle": "dark",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2576a8ac-9105-4f91-a903-9dd6a6a8905e"
+    },
     "ios": {
       "bundleIdentifier": "com.trentferguson.lightlings",
       "icon": "./assets/images/icon.png",

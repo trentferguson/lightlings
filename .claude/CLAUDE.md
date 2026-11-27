@@ -131,6 +131,8 @@ npx tsc --noEmit                # typecheck (CI runs this too - keep it at zero 
 npx expo install <package>      # never npm install directly - resolves SDK-compatible versions
 npx eas-cli@latest build --platform ios --profile production    # TestFlight build (API URL from eas.json env)
 npx eas-cli@latest submit --platform ios --profile production   # upload the latest build to App Store Connect
+npx eas-cli@latest update --channel production --environment production --message "..."   # JS-only fix over the air (builds with the same app.json version)
+# Native change (new native package, SDK upgrade, plugin, icon/splash)? Bump app.json `version` BEFORE building, or an update could reach builds without that native code. Details: docs/release-process.md
 ```
 
 Swagger UI: `http://localhost:8000/docs`
