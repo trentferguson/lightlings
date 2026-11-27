@@ -6,7 +6,6 @@
 // The companion is alive: it has a mood (asleep / excited / happy / calm), talks about
 // recent runs in a speech bubble, and reacts when petted. What it says is decided in
 // lib/companion-chatter.ts.
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -50,6 +49,8 @@ import {
   pickNews,
   tapLine,
 } from '@/lib/companion-chatter';
+import { deviceSetting } from '@/lib/device-settings';
+import * as Haptics from '@/lib/haptics';
 
 const OPENING_LINE_MS = 7000;
 const TAP_LINE_MS = 4000;
@@ -168,8 +169,10 @@ export function CompanionHero({
   const wishRef = useRef(wish);
   wishRef.current = wish;
   const newsKey = news ? `${news.event}:${news.at}` : 'none';
+  // With speech bubbles off it only talks when you tap it (or a trinket)
   useEffect(() => {
     const t = setTimeout(() => {
+      if (!deviceSetting('speechBubbles')) return;
       say(openingLine(companion, mood, news, wishRef.current, friendAway), OPENING_LINE_MS);
     }, 700);
     return () => clearTimeout(t);
@@ -185,6 +188,7 @@ export function CompanionHero({
     if (!prev.key || !wish || prev.key === wishKey || asleep) return;
     const isNew = prev.madeAt !== wish.made_at;
     const t = setTimeout(() => {
+      if (!deviceSetting('speechBubbles')) return;
       if (isNew) say(wish.text, OPENING_LINE_MS);
       else if (wish.complete) say(pickLine(companion, 'wish_ready') ?? wish.text, OPENING_LINE_MS);
     }, 900);

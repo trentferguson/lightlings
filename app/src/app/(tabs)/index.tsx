@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -8,7 +8,6 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BountiesCard } from '@/components/bounties-card';
@@ -196,14 +195,12 @@ export default function HomeScreen() {
   const sync = async () => {
     setSyncing(true);
     setSyncMessage(null);
-    const reauthText =
-      auth === 'signed-in'
-        ? 'Your Bungie login expired - sign out and sign in again'
-        : 'Bungie login expired - re-run auth on the server';
+    // Short: it shares a line with your title in the banner
+    const reauthText = 'Bungie login expired';
     try {
       const run = await runSync((progress) => {
         if (progress.activities_added > 0) {
-          setSyncMessage({ text: `Syncing… ${progress.activities_added} activities so far`, error: false });
+          setSyncMessage({ text: `Syncing… ${progress.activities_added} activities`, error: false });
         }
       });
       if (run.status === 'error') {
@@ -211,12 +208,12 @@ export default function HomeScreen() {
         setSyncMessage(
           run.error_code && BANNER_CODES.has(run.error_code)
             ? null
-            : { text: 'Sync failed - try again in a bit', error: true },
+            : { text: 'Sync failed, try again soon', error: true },
         );
       } else {
         const count = run.completions_added;
         setSyncMessage({
-          text: count ? `${count} new completion${count === 1 ? '' : 's'}!` : 'Up to date',
+          text: count ? `${count} new completion${count === 1 ? '' : 's'}` : 'Up to date',
           error: false,
         });
       }
@@ -252,7 +249,7 @@ export default function HomeScreen() {
       await sync();
     } catch (e) {
       if (!(e instanceof SignInError && e.code === 'cancelled')) {
-        setSyncMessage({ text: "Couldn't sign in to Bungie. Try again in a bit.", error: true });
+        setSyncMessage({ text: "Couldn't sign in to Bungie", error: true });
       }
     } finally {
       setSigningIn(false);
@@ -279,6 +276,11 @@ export default function HomeScreen() {
             level={data?.level}
             syncing={syncing}
             onSync={sync}
+            status={
+              syncing
+                ? { text: syncMessage?.text ?? 'Syncing…', tone: 'progress' }
+                : syncMessage && { text: syncMessage.text, tone: syncMessage.error ? 'error' : 'done' }
+            }
             // The stack's real URL; generated route types spell it /settings/index
             onSettings={() => router.push('/settings' as Href)}
           />
@@ -290,16 +292,6 @@ export default function HomeScreen() {
               signingIn={signingIn}
               onSignIn={signInAgain}
             />
-          )}
-          {syncMessage && (
-            <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(400)}>
-              <ThemedText
-                type="small"
-                themeColor={syncMessage.error ? 'danger' : 'textSecondary'}
-                style={styles.center}>
-                {syncMessage.text}
-              </ThemedText>
-            </Animated.View>
           )}
 
           {summary.loading && <ActivityIndicator color={Colors.textSecondary} />}
@@ -467,7 +459,6 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.two,
     paddingBottom: BottomTabInset + Spacing.four,
   },
-  center: { textAlign: 'center' },
   // BountiesCard is a header + card pair; keep the page's gap between them
   bounties: { gap: Spacing.three },
   feed: { gap: 0, paddingVertical: Spacing.one },

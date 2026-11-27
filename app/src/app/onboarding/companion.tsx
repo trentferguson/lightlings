@@ -1,6 +1,6 @@
 // Step 4: your first companion - a pick if the choice unlocked more than one, otherwise
 // just meeting the starter. Saving the history choice here, last, is what ends onboarding.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';

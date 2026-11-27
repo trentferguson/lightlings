@@ -1,7 +1,7 @@
 // Full screens the root layout shows instead of the app: the server can't be reached at
 // launch, or this version is too old for it. Chicken is the bundled companion, the only
 // one we can draw without the server.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, View } from 'react-native';

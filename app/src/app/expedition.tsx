@@ -6,7 +6,7 @@
 // odds hanging in the sky above them. Send is pinned to the bottom. The weekly raid
 // swaps the scene for its own pieces (components/raid-send.tsx): the encounters as a
 // map, a row of six seats and the odds as a bar. The bench is the same.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
