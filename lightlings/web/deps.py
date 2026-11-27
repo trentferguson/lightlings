@@ -11,7 +11,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from lightlings.core.config import load_config
 from lightlings.core.db import LOCAL_USER, user_context
+from lightlings.core.db.users import open_user_database
 from lightlings.core.ready import ensure_ready, is_ready
+from lightlings.core.sessions import resolve_session
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -19,10 +21,13 @@ _bearer = HTTPBearer(auto_error=False)
 def authenticate(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> str:
-    # -> the user id whose data this request may touch. Self-host has one user behind the
-    # static LL_API_TOKEN; hosted mode will add a session resolver here and nothing
-    # downstream changes.
-    expected = load_config().api_token
+    # -> the user id whose data this request may touch. Two resolvers, nothing downstream
+    # differs: hosted looks up a sign-in session, self-host has one user behind the
+    # static LL_API_TOKEN.
+    config = load_config()
+    if config.hosted:
+        return _hosted_user(credentials)
+    expected = config.api_token
     if not expected:
         # LL_API_TOKEN unset - auth disabled (local dev)
         return LOCAL_USER
@@ -36,6 +41,18 @@ def authenticate(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return LOCAL_USER
+
+
+def _hosted_user(credentials: HTTPAuthorizationCredentials | None) -> str:
+    user_id = resolve_session(credentials.credentials if credentials else "")
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not signed in",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    open_user_database(user_id)
+    return user_id
 
 
 @asynccontextmanager

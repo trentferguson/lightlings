@@ -2,15 +2,26 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 from .bond import bond_run_filter
 from .bungie_auth import get_bungie_client
-from .db import ActivityRun, Character, Goal, RecordState, SyncRun, session_scope, utcnow
+from .db import (
+    ActivityRun,
+    Character,
+    Goal,
+    RecordState,
+    SyncRun,
+    current_user_id,
+    session_scope,
+    utcnow,
+)
 from .db.account import get_account, mark_synced
 from .demo import is_demo_account
 from .integrations.bungie_client import (
@@ -31,8 +42,10 @@ RECORD_OBJECTIVE_NOT_COMPLETED = 4
 # Profile-scoped records are stored under this character id
 PROFILE_SCOPE = 0
 
-# Only one sync at a time
-_sync_lock = threading.Lock()
+# One sync at a time per user: user id -> the run id (None while it's being claimed).
+# Also checked against the database, for syncs in other processes (CLI vs server).
+_active: dict[str, int | None] = {}
+_active_guard = threading.Lock()
 
 # A "running" sync row older than this is assumed to be from a crashed process
 STALE_RUN_AFTER = timedelta(minutes=10)
@@ -45,7 +58,10 @@ KEEP_SYNC_RUNS = 200
 
 
 class SyncInProgressError(RuntimeError):
-    pass
+    # run_id: the sync already running, when it's known (so callers can follow it)
+    def __init__(self, message: str, run_id: int | None = None) -> None:
+        super().__init__(message)
+        self.run_id = run_id
 
 
 class SyncDisabledError(RuntimeError):
@@ -68,32 +84,80 @@ class SyncResult:
     errors: list[str] = field(default_factory=list)
 
 
+@dataclass
+class PendingSync:
+    # A claimed sync whose row exists, waiting for continue_sync (maybe on another thread)
+    user_id: str
+    client: BungieClient
+    result: SyncResult
+
+
 def run_sync(client: BungieClient | None = None) -> SyncResult:
-    if not _sync_lock.acquire(blocking=False):
-        raise SyncInProgressError("A sync is already running")
-    try:
-        return _run_sync(client or get_bungie_client())
-    finally:
-        _sync_lock.release()
+    # The whole sync, here and now (CLI, self-host scheduler, tests)
+    return continue_sync(begin_sync(client))
 
 
-def _run_sync(client: BungieClient | None) -> SyncResult:
-    if client is None:
-        raise BungieAuthError(
-            "Bungie API not configured (LL_BUNGIE_API_KEY / LL_BUNGIE_CLIENT_ID)"
-        )
+def begin_sync(client: BungieClient | None = None) -> PendingSync:
+    # The fast part: checks it can run, claims the user's sync and writes its "running"
+    # row, so the caller has a run id to hand out before the slow part starts. Raises
+    # SyncInProgressError if one is already running.
     account = get_account()
-    if account is None:
-        raise BungieAuthError("No Bungie account linked. Run: python -m lightlings auth")
     if is_demo_account(account):
         raise SyncDisabledError(
             "Demo account - sync disabled (use the simulate command to add runs)"
         )
+    client = client or get_bungie_client()
+    if client is None:
+        raise BungieAuthError(
+            "Bungie API not configured (LL_BUNGIE_API_KEY / LL_BUNGIE_CLIENT_ID)"
+        )
+    if account is None:
+        raise BungieAuthError("No Bungie account linked")
 
-    first_sync = account.last_synced_at is None
-    result = SyncResult(run_id=_start_run(first_sync), first_sync=first_sync)
+    user_id = current_user_id()
+    with _active_guard:
+        if user_id in _active:
+            raise SyncInProgressError("A sync is already running", _active[user_id])
+        _active[user_id] = None
+    try:
+        first_sync = account.last_synced_at is None
+        run_id = _start_run(first_sync)
+    except BaseException:
+        _release(user_id)
+        raise
+    with _active_guard:
+        _active[user_id] = run_id
+    logger.info("Sync %d started (first sync: %s)", run_id, first_sync)
+    return PendingSync(user_id, client, SyncResult(run_id=run_id, first_sync=first_sync))
+
+
+def _release(user_id: str) -> None:
+    with _active_guard:
+        _active.pop(user_id, None)
+
+
+def sync_in_progress(user_id: str) -> bool:
+    with _active_guard:
+        return user_id in _active
+
+
+def active_run_id() -> int | None:
+    # The current user's sync running in this process, if any
+    with _active_guard:
+        return _active.get(current_user_id())
+
+
+def continue_sync(pending: PendingSync) -> SyncResult:
+    # The slow part, in the same user's context as begin_sync. Always releases the claim.
+    try:
+        return _sync(pending.client, pending.result)
+    finally:
+        _release(pending.user_id)
+
+
+def _sync(client: BungieClient, result: SyncResult) -> SyncResult:
+    account = get_account()
     mtype, mid = account.membership_type, account.destiny_membership_id
-    logger.info("Sync %d started (first sync: %s)", result.run_id, result.first_sync)
 
     try:
         profile = client.get_profile(
@@ -107,8 +171,18 @@ def _run_sync(client: BungieClient | None) -> SyncResult:
         mark_synced()
 
         for character_id in character_ids:
+            before = result.activities_added
+            # Reported per page, not per character: a veteran's main can be thousands of
+            # runs, and the app's first-sync counter would sit still through all of them
+            def on_page(added: int, before: int = before) -> None:
+                result.activities_added = before + added
+                _report_progress(result)
+
             try:
-                result.activities_added += _sync_history(client, mtype, mid, character_id)
+                result.activities_added = before + _sync_history(
+                    client, mtype, mid, character_id, on_page
+                )
+                _report_progress(result)
             except BungieAuthError:
                 raise
             except BungieAPIError as exc:
@@ -120,7 +194,7 @@ def _run_sync(client: BungieClient | None) -> SyncResult:
         result.newly_completed = run_matcher().added
     except Exception as exc:
         result.status = "error"
-        _finish_run(result, error_message=str(exc))
+        _finish_run(result, error_message=str(exc), error_code=_error_code(exc))
         raise
 
     result.status = "partial" if result.errors else "success"
@@ -145,7 +219,7 @@ def _start_run(first_sync: bool) -> int:
             .first()
         )
         if active is not None:
-            raise SyncInProgressError(f"Sync {active.id} is already running")
+            raise SyncInProgressError(f"Sync {active.id} is already running", active.id)
 
         run = SyncRun(first_sync=first_sync)
         db.add(run)
@@ -153,15 +227,59 @@ def _start_run(first_sync: bool) -> int:
         return run.id
 
 
-def _finish_run(result: SyncResult, error_message: str | None) -> None:
+def _error_code(exc: Exception) -> str:
+    # What the app keys its message on (it polls the run, so it never sees the exception)
+    if isinstance(exc, BungieAuthError):
+        return "bungie_reauth_required"
+    if isinstance(exc, BungieAPIError):
+        # Bungie's own status while it's down for maintenance
+        return "bungie_maintenance" if exc.error_status == "SystemDisabled" else "bungie_error"
+    return "error"
+
+
+# A finished sync's error code -> the banner Home shows until a sync works again
+SYNC_PROBLEMS = {
+    "bungie_reauth_required": "reauth",
+    "bungie_maintenance": "maintenance",
+    "bungie_error": "bungie",
+}
+
+
+def sync_problem(db: Session) -> str | None:
+    # From the last finished sync, background ones included, so the app knows even when
+    # it wasn't the one syncing. Clears itself once a sync succeeds.
+    last = (
+        db.query(SyncRun)
+        .filter(SyncRun.finished_at.is_not(None))
+        .order_by(SyncRun.started_at.desc(), SyncRun.id.desc())
+        .first()
+    )
+    if last is None or last.status != "error":
+        return None
+    return SYNC_PROBLEMS.get(last.error_code or "")
+
+
+def _report_progress(result: SyncResult) -> None:
+    # The app polls the run row while it waits, so keep its counts current
+    with session_scope() as db:
+        run = db.get(SyncRun, result.run_id)
+        run.activities_added = result.activities_added
+        run.pgcrs_fetched = result.pgcrs_fetched
+
+
+def _finish_run(
+    result: SyncResult, error_message: str | None, error_code: str | None = None
+) -> None:
     with session_scope() as db:
         run = db.get(SyncRun, result.run_id)
         run.finished_at = utcnow()
         run.status = result.status
         run.error_message = error_message
+        run.error_code = error_code
         run.records_newly_completed = result.records_newly_completed
         run.activities_added = result.activities_added
         run.pgcrs_fetched = result.pgcrs_fetched
+        run.completions_added = len(result.newly_completed)
 
         cutoff = (
             db.query(SyncRun.id).order_by(SyncRun.id.desc()).offset(KEEP_SYNC_RUNS).limit(1).scalar()
@@ -246,7 +364,13 @@ def _sync_records(profile: dict[str, Any], result: SyncResult) -> None:
     result.records_seen = len(incoming)
 
 
-def _sync_history(client: BungieClient, mtype: int, mid: int, character_id: int) -> int:
+def _sync_history(
+    client: BungieClient,
+    mtype: int,
+    mid: int,
+    character_id: int,
+    on_page: Callable[[int], None] | None = None,
+) -> int:
     with session_scope() as db:
         backfilled = db.get(Character, character_id).history_backfilled
 
@@ -272,6 +396,8 @@ def _sync_history(client: BungieClient, mtype: int, mid: int, character_id: int)
             new_runs = [r for r in runs if r.instance_id not in known]
             db.add_all(new_runs)
         added += len(new_runs)
+        if new_runs and on_page:
+            on_page(added)
 
         if new_runs:
             logger.info("Character %s history page %d: %d new", character_id, page, len(new_runs))
@@ -337,6 +463,12 @@ def _fetch_pgcrs(client: BungieClient, result: SyncResult) -> None:
             for (hashes,) in db.query(Goal.activity_hashes).filter(Goal.verify_method == "activity")
             for h in hashes or []
         }
+        # Fresh mode's run checks read flawless from the PGCR
+        target_hashes |= {
+            h
+            for (check,) in db.query(Goal.run_check).filter(Goal.run_check.is_not(None))
+            for h in check["hashes"]
+        }
         targets = []
         if target_hashes:
             targets.append(ActivityRun.activity_hash.in_(target_hashes))
@@ -383,6 +515,8 @@ def _fetch_pgcrs(client: BungieClient, result: SyncResult) -> None:
                 run.pgcr_stats = _kill_stats(entries, run.character_id)
                 run.pgcr_fetched_at = utcnow()
         result.pgcrs_fetched += 1
+        if result.pgcrs_fetched % 10 == 0:
+            _report_progress(result)
 
 
 def _kill_stats(entries: list[dict[str, Any]], character_id: int) -> dict[str, int] | None:

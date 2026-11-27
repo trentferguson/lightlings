@@ -26,7 +26,7 @@ from lightlings.core.db import (
     user_context,
 )
 from lightlings.core.db.account import get_account
-from lightlings.core.db.migrate import make_revision
+from lightlings.core.db.migrate import MIGRATIONS_DIR, SHARED_MIGRATIONS_DIR, make_revision
 from lightlings.core.demo import (
     SIM_KINDS,
     DemoError,
@@ -37,23 +37,28 @@ from lightlings.core.demo import (
     seed_demo,
     simulate_run,
 )
+from lightlings.core.habitats import load_habitats
+from lightlings.core.history import HistoryModeError, history_mode, set_history_mode
 from lightlings.core.integrations.bungie_client import (
     COMPONENT_CHARACTERS,
     COMPONENT_PROFILES,
     BungieAPIError,
+    BungieAuthError,
 )
 from lightlings.core.logging_config import setup_logging
-from lightlings.core.matcher import MatchResult, run_matcher, set_manual_check
+from lightlings.core.matcher import HISTORY_MODES, MatchResult, run_matcher, set_manual_check
 from lightlings.core.sync import (
     SyncDisabledError,
     SyncInProgressError,
     run_sync,
 )
+from lightlings.core.triumphs import load_seals
 
 logger = logging.getLogger(__name__)
 
 # Works anywhere on the command line (`--demo simulate ...` or `simulate ... --demo`)
 DEMO_FLAG = "--demo"
+RELINK_HINT = "Run: python -m lightlings auth"
 DEMO_DB = Path("data") / "demo.sqlite"
 
 
@@ -119,6 +124,21 @@ def cmd_progress(_args: argparse.Namespace) -> None:
     print(f"\nX verified  i implied  m manual  . not done      Total XP: {total_xp}")
 
 
+def cmd_history_mode(args: argparse.Namespace) -> None:
+    if args.mode is None:
+        print(f"History mode: {history_mode() or 'not chosen yet (counts as full)'}")
+        return
+    load_catalog()
+    load_companions()
+    load_habitats()
+    load_seals()
+    try:
+        _print_match(set_history_mode(args.mode))
+    except HistoryModeError as exc:
+        sys.exit(str(exc))
+    print(f"History mode: {args.mode}")
+
+
 def cmd_auth(_args: argparse.Namespace) -> None:
     client = get_bungie_client()
     if client is None:
@@ -153,6 +173,8 @@ def cmd_sync(_args: argparse.Namespace) -> None:
     load_bond_rules()
     try:
         result = run_sync()
+    except BungieAuthError as exc:
+        sys.exit(f"Sync failed: {exc}. {RELINK_HINT}")
     except (BungieAPIError, SyncInProgressError, SyncDisabledError) as exc:
         sys.exit(f"Sync failed: {exc}")
 
@@ -193,6 +215,8 @@ def cmd_status(_args: argparse.Namespace) -> None:
             account.destiny_membership_id,
             [COMPONENT_PROFILES, COMPONENT_CHARACTERS],
         )
+    except BungieAuthError as exc:
+        sys.exit(f"\nProfile fetch failed: {exc}. {RELINK_HINT}")
     except BungieAPIError as exc:
         sys.exit(f"\nProfile fetch failed: {exc}")
 
@@ -288,13 +312,18 @@ def cmd_grant_bond(args: argparse.Namespace) -> None:
 def cmd_serve(args: argparse.Namespace, database_url: str | None) -> None:
     import uvicorn
 
-    from lightlings.web.app import create_app
+    from lightlings.web.app import StartupError, create_app
 
-    uvicorn.run(create_app(database_url), host=args.host, port=args.port)
+    try:
+        app = create_app(database_url)
+    except StartupError as exc:
+        sys.exit(f"ERROR: {exc}")
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 def cmd_revision(args: argparse.Namespace) -> None:
-    path = make_revision(args.message)
+    location = SHARED_MIGRATIONS_DIR if args.shared else MIGRATIONS_DIR
+    path = make_revision(args.message, script_location=location)
     if path is None:
         print("No changes: the models already match the migrations. Nothing written.")
         sys.exit(1)
@@ -318,6 +347,10 @@ def main() -> None:
     sub.add_parser("status", help="Show the linked account and test the tokens")
     sub.add_parser("sync", help="Pull triumphs, activity history, and PGCRs from Bungie")
     sub.add_parser("progress", help="Show completion state for every goal")
+    history = sub.add_parser(
+        "history-mode", help="Show or set whether your Destiny history counts (full) or not (fresh)"
+    )
+    history.add_argument("mode", nargs="?", choices=HISTORY_MODES)
     manual_commands = (("check", "Manually tick off a goal"), ("uncheck", "Remove a manual tick"))
     for name, help_text in manual_commands:
         cmd = sub.add_parser(name, help=help_text)
@@ -343,6 +376,8 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8000)
     rev = sub.add_parser("revision", help="(dev) Write a migration for model changes")
     rev.add_argument("message", help='what changed, e.g. "add expedition notes"')
+    rev.add_argument("--shared", action="store_true",
+                     help="for hosted mode's shared.sqlite (core/db/shared.py) instead")
     args = parser.parse_args()
 
     load_env_file()
@@ -378,6 +413,7 @@ def _run_command(args: argparse.Namespace) -> None:
         "progress": cmd_progress,
         "check": cmd_check,
         "uncheck": cmd_uncheck,
+        "history-mode": cmd_history_mode,
         "demo": cmd_demo,
         "simulate": cmd_simulate,
         "return-expeditions": cmd_return_expeditions,

@@ -41,6 +41,30 @@ trinkets:
     flavor: "Worth nothing. I'm keeping it anyway."
     sources: [any]
 
+  - id: vex-milk-vial
+    name: Vex Milk Vial
+    rarity: common
+    flavor: "Still warm. Absolutely DO NOT drink it."
+    sources: [any]
+
+  - id: glimmer-shard
+    name: Glimmer Shard
+    rarity: common
+    flavor: "Shiny and worth almost nothing. But I like when number go up."
+    sources: [any]
+
+  - id: two-greens-and-a-blue
+    name: Two Greens and a Blue
+    rarity: uncommon
+    flavor: "Every. Single. Time."
+    sources: [lost_sector, mission]
+
+  - id: cabal-ration-bar
+    name: Cabal Ration Bar
+    rarity: uncommon
+    flavor: "Many left behind from the Cabal's retreat after the Red War."
+    sources: [any]
+
   - id: ghostlight-lantern
     name: Ghostlight Lantern
     rarity: rare
@@ -51,6 +75,58 @@ trinkets:
       description: Better odds on every expedition
       effect: { success: 0.03 }
 
+  - id: strange-coin
+    name: Strange Coin
+    rarity: rare
+    flavor: "Only redeemable on weekends (where does he go during the week?)"
+    sources: [any]
+    ability:
+      name: "Weekend Wares:"
+      description: Increased loot on weekend expeditions
+      effect: { success: 0.03 }
+      when: { weekend: true }
+
+  - id: hive-rune-tablet
+    name: Hive Rune Tablet
+    rarity: rare
+    flavor: "Something about three sisters... unable to translate further."
+    sources: [ls-k1-crew-quarters, ls-k1-communion, ls-k1-logistics, ls-k1-revelation, shattered-throne, pit-of-heresy, ghosts-of-the-deep]
+    ability:
+      name: Sword Logic
+      description: Finds are always Uncommon or better
+      effect: { rarity_floor: uncommon }
+
+  - id: loot-cave-pebble
+    name: Loot Cave Pebble
+    rarity: legendary
+    flavor: "Six hours of shooting into a cave. Totally worth it."
+    sources: [grasp-of-avarice]
+    ability:
+      name: Just keep shooting
+      description: loot x1.25
+      effect: { loot_chance: 1.25 }
+
+  - id: heavy-ammo-brick
+    name: Heavy Ammo Brick
+    rarity: legendary
+    flavor: "Don't use it all it one place (or do)"
+    sources: [any]
+    ability:
+      name: Saved it for the Boss
+      description: "+5% odds in dungeons and raids"
+      effect: { success: 0.05 }
+      kinds: [dungeon, raid]
+
+  - id: spicy-ramen-bowl
+    name: Spicy Ramen Bowl
+    rarity: legendary
+    flavor: "Two bowls please. One for the road!"
+    sources: [any]
+    ability:
+      name: Share a bowl
+      description: Fireteam friendships count one tier higher
+      effect: { friendship_bracelet: true }
+
   - id: paracausal-shard
     name: Paracausal Shard
     rarity: exotic
@@ -60,3 +136,13 @@ trinkets:
       name: Bent time
       description: Expeditions come home sooner
       effect: { faster: 0.25 }
+
+  - id: cracked-hourglass
+    name: Cracked Hourglass
+    rarity: exotic
+    flavor: "Ithren's spare. It runs backwards on Tuesdays."
+    sources: [brass-archive]
+    ability:
+      name: Rewind
+      description: If they wipe, time turns back for one more try
+      effect: { second_chance: 0.4 }

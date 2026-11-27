@@ -22,6 +22,20 @@ EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
 }
 # The ceiling for a growing (`stacks`) Bond trait
 MAX_STACKED_BOND = 1.3
+# The every-run ceiling exists so one companion doesn't make the rest feel wasted. A trait
+# that can only fire once in a while may pay more: condition -> (the least value that
+# makes it rare, the higher ceiling). days_away 3+ is one run per return from a break.
+OCCASIONAL_BOND = {"days_away": (3, 2.0)}
+
+
+def effect_range(trait: TraitDef) -> tuple[float, float]:
+    low, high = EFFECTS[trait.hook][trait.effect_kind]
+    if trait.effect_kind == "bond_multiplier" and not trait.stacks:
+        for condition, (rare_from, ceiling) in OCCASIONAL_BOND.items():
+            value = trait.when.get(condition)
+            if value is not None and value >= rare_from:
+                high = max(high, ceiling)
+    return low, high
 
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -212,6 +226,10 @@ class StacksDef(BaseModel):
         return per
 
 
+# Pixel icons the app can draw for a trait (PIXEL_ICONS in app/src/components/ui/pixel-icon.tsx)
+TRAIT_ICONS = {"shield", "skull", "bolt", "flame", "bone", "paw", "lost_sector", "dungeon", "raid"}
+
+
 class TraitDef(BaseModel):
     # Stable key - never change it once used
     id: str
@@ -219,6 +237,8 @@ class TraitDef(BaseModel):
     description: str
     # The signature trait's couple of words for the companion picker
     loves: str | None = None
+    # The signature trait's icon on Customize (TRAIT_ICONS); later traits keep the star
+    icon: str | None = None
     # When it acts (not "on:" - YAML reads a bare `on` key as true)
     hook: str
     when: dict[str, Any] = {}
@@ -228,6 +248,8 @@ class TraitDef(BaseModel):
     # ...or after this many prestiges
     prestige: int = 0
     stacks: StacksDef | None = None
+    # What the companion says after a run this trait boosted; none = its shared `perk` lines
+    lines: list[str] = []
 
     @field_validator("hook")
     @classmethod
@@ -235,6 +257,14 @@ class TraitDef(BaseModel):
         if hook not in EFFECTS:
             raise ValueError(f"unknown hook '{hook}' (expected: {', '.join(EFFECTS)})")
         return hook
+
+    @field_validator("icon")
+    @classmethod
+    def _known_icon(cls, icon: str | None) -> str | None:
+        if icon is not None and icon not in TRAIT_ICONS:
+            known = ", ".join(sorted(TRAIT_ICONS))
+            raise ValueError(f"unknown icon '{icon}' (the app can draw: {known})")
+        return icon
 
     @field_validator("when")
     @classmethod

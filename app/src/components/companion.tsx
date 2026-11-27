@@ -20,6 +20,7 @@ import type { CompanionData, CompanionVariant } from '@/lib/api';
 // stay square (64px sprite -> 3x, 32px -> 6x)
 const DISPLAY_SIZE = 192;
 
+// Per companion (`idle_ms`); this is the fallback, the same as the backend's default
 const IDLE_FRAME_MS = 550;
 const BLINK_EVERY_MS = 4200;
 const BLINK_MS = 140;
@@ -41,6 +42,9 @@ type Props = {
   // Draw every solid pixel in this one color, frozen on the first frame -
   // how locked companions show in the collection
   silhouette?: string;
+  // Frozen on its first frame: for lists of companions (the picker, skin swatches),
+  // where only one needs to move and each animated one costs every frame it has
+  still?: boolean;
 };
 
 export function Companion({
@@ -52,10 +56,11 @@ export function Companion({
   silhouette,
   asleep = false,
   happy = false,
+  still = false,
 }: Props) {
   const scale = scaleProp ?? Math.max(1, Math.round(DISPLAY_SIZE / companion.width));
   // Silhouettes stay still, same as when the user asks for reduced motion
-  const reduceMotion = useReducedMotion() || silhouette !== undefined;
+  const reduceMotion = useReducedMotion() || silhouette !== undefined || still;
   const [idleIndex, setIdleIndex] = useState(0);
   const [blinking, setBlinking] = useState(false);
   const [hopping, setHopping] = useState(false);
@@ -72,23 +77,49 @@ export function Companion({
       }),
     [companion.palette, variant, silhouette],
   );
+  // A pose held by repeating a frame in the sheet is still only drawn once: each frame maps
+  // to a layer, and identical frames share one
+  const layers = useMemo(() => {
+    const byRows = new Map<string, number>();
+    const unique: CompanionData['frames'] = [];
+    const layerOf = companion.frames.map((frame) => {
+      const key = frame.rows.join('\n');
+      let layer = byRows.get(key);
+      if (layer === undefined) {
+        layer = unique.length;
+        byRows.set(key, layer);
+        unique.push(frame);
+      }
+      return layer;
+    });
+    return { unique, layerOf };
+  }, [companion.frames]);
+
   const idleFrames = companion.frames.filter((f) => f.name === 'idle');
   const blinkFrame = companion.frames.find((f) => f.name === 'blink');
   const hopFrame = companion.frames.find((f) => f.name === 'hop');
   const sleepFrame = companion.frames.find((f) => f.name === 'sleep') ?? blinkFrame;
   const happyFrame = companion.frames.find((f) => f.name === 'happy');
 
+  // One duration for every idle frame, or one per frame (a pose held, then a quick flick)
+  const idleMs = companion.idle_ms ?? IDLE_FRAME_MS;
+  const frameMs = Array.isArray(idleMs)
+    ? (idleMs[idleIndex % idleMs.length] ?? IDLE_FRAME_MS)
+    : idleMs;
+
   useEffect(() => {
     if (reduceMotion || asleep) return;
-    const idle = setInterval(() => setIdleIndex((i) => i + 1), IDLE_FRAME_MS);
+    const next = setTimeout(() => setIdleIndex((i) => i + 1), frameMs);
+    return () => clearTimeout(next);
+  }, [reduceMotion, asleep, idleIndex, frameMs]);
+
+  useEffect(() => {
+    if (reduceMotion || asleep) return;
     const blink = setInterval(() => {
       setBlinking(true);
       setTimeout(() => setBlinking(false), BLINK_MS);
     }, BLINK_EVERY_MS);
-    return () => {
-      clearInterval(idle);
-      clearInterval(blink);
-    };
+    return () => clearInterval(blink);
   }, [reduceMotion, asleep]);
 
   useEffect(() => {
@@ -135,16 +166,22 @@ export function Companion({
     idleFrames[idleIndex % Math.max(idleFrames.length, 1)] ||
     companion.frames[0];
 
-  // Every frame is drawn once and stacked; switching frames only flips opacity, since
-  // rebuilding a 64x64 SVG twice a second would be wasted work.
+  const currentLayer = layers.layerOf[companion.frames.indexOf(current)] ?? 0;
+
+  // Animated, every distinct frame is drawn once and stacked; switching frames only flips
+  // opacity, since rebuilding a 64x64 SVG twice a second would be wasted work. Without
+  // motion only the frame on show is drawn (a rare hop just redraws it).
+  const shown = reduceMotion
+    ? [{ frame: layers.unique[currentLayer], layer: currentLayer }]
+    : layers.unique.map((frame, layer) => ({ frame, layer }));
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityLabel={companion.name}>
       <Animated.View
         style={[{ width: companion.width * scale, height: companion.height * scale }, liftStyle]}>
-        {companion.frames.map((frame, i) => (
+        {shown.map(({ frame, layer }) => (
           <View
-            key={i}
-            style={[StyleSheet.absoluteFill, { opacity: frame === current ? 1 : 0 }]}>
+            key={layer}
+            style={[StyleSheet.absoluteFill, { opacity: layer === currentLayer ? 1 : 0 }]}>
             <PixelSprite
               rows={frame.rows}
               palette={palette}

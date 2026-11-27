@@ -19,12 +19,15 @@ from lightlings.core.companions import (
     MAX_NAME_LENGTH,
     Companion,
     RenameError,
+    assets_version,
+    assets_view,
     display_name,
     display_names,
     get_companions,
     set_name,
 )
 from lightlings.core.db import session_scope
+from lightlings.core.db.preferences import preferences_snapshot
 from lightlings.core.expeditions import away_until, friends_of, shared_trips
 from lightlings.core.habitats import HabitatError, habitat_for, habitat_views, set_habitat
 from lightlings.core.traits import TraitDef
@@ -62,12 +65,14 @@ def _trait_view(trait: TraitDef, bond: BondInfo) -> dict:
         "id": trait.id,
         "name": trait.name,
         "description": trait.description,
+        "icon": trait.icon,
         # When it acts: "run" (Bond from runs) - more hooks later
         "hook": trait.hook,
         "value_label": trait.value_label(),
         "min_bond": trait.min_bond,
         "prestige": trait.prestige,
         "unlocked": trait.unlocked(bond.best_level, bond.prestige),
+        "lines": trait.lines,
     }
 
 
@@ -82,12 +87,7 @@ def _view(
         "unlock_level": companion.unlock_level,
         "unlocked": level >= companion.unlock_level,
         "bond": asdict(bond),
-        "width": companion.width,
-        "height": companion.height,
-        "palette": companion.palette,
-        "frames": companion.frames,
         "variants": variant_views(companion, bond),
-        "lines": companion.lines,
         # Its traits, in YAML order (the first is its signature), each with whether it's
         # unlocked yet - locked ones show on Customize as something to aim for
         "traits": [_trait_view(t, bond) for t in companion.traits],
@@ -107,24 +107,40 @@ def _view(
     }
 
 
+# assets=false leaves out the sprites and speech lines (~95% of the response): the app
+# downloads them once from /companions/assets and again only when `assets_version`
+# changes. They stay in by default for app builds from before that.
 @router.get("/companions")
-def list_companions() -> dict:
-    with session_scope() as db:
-        level, all_bonds, active = current_state(db)
-        away = away_until(db)
-        owned = set(found_trinkets(db))
-        trips = shared_trips(db)
-    names = display_names()
+def list_companions(assets: bool = True) -> dict:
+    with preferences_snapshot():
+        with session_scope() as db:
+            level, all_bonds, active = current_state(db)
+            away = away_until(db)
+            owned = set(found_trinkets(db))
+            trips = shared_trips(db)
+        names = display_names()
+        views = []
+        for c in get_companions():
+            view = _view(c, level, all_bonds[c.id], active, away.get(c.id), owned, names[c.id],
+                         friends_of(c.id, trips))
+            views.append({**view, **assets_view(c)} if assets else view)
+        return {
+            "level": level,
+            "active": active,
+            "companions": views,
+            "assets_version": assets_version(),
+            "max_name_length": MAX_NAME_LENGTH,
+            "habitats": habitat_views(level),
+        }
+
+
+# Every companion's sprite (size, palette, frames, idle timing) and speech lines, by id.
+# Only changes with the content, so the app keeps it until `version` does.
+@router.get("/companions/assets")
+def companion_assets() -> dict:
     return {
-        "level": level,
-        "active": active,
-        "companions": [
-            _view(c, level, all_bonds[c.id], active, away.get(c.id), owned, names[c.id],
-                  friends_of(c.id, trips))
-            for c in get_companions()
-        ],
-        "max_name_length": MAX_NAME_LENGTH,
-        "habitats": habitat_views(level),
+        "version": assets_version(),
+        "companions": {c.id: assets_view(c) for c in get_companions()},
     }
 
 

@@ -12,9 +12,7 @@ import type { CompanionData, Friendship } from '@/lib/api';
 export const percent = (x: number) => `${Math.round(x * 100)}%`;
 
 export function pairNames(friendship: Friendship, order: string[], names: Map<string, string>) {
-  const ids = [...friendship.companion_ids].sort(
-    (a, b) => indexOr(order, a) - indexOr(order, b),
-  );
+  const ids = [...friendship.companion_ids].sort((a, b) => indexOr(order, a) - indexOr(order, b));
   return ids.map((id) => names.get(id) ?? id);
 }
 
@@ -46,14 +44,20 @@ export function FriendTierPips({ friendship }: { friendship: Friendship }) {
 
 // "∞ Crow & Engram · Squadmates      +2%" - a friendly pair on the fireteam
 // you're picking, and what they add to the odds
-export function FriendshipOddsRow({ names, friendship }: { names: string[]; friendship: Friendship }) {
+export function FriendshipOddsRow({
+  names,
+  friendship,
+}: {
+  names: string[];
+  friendship: Friendship;
+}) {
   return (
     <View style={styles.oddsRow}>
       <PixelIcon name="link" color={Colors.arc} scale={2} />
-      <ThemedText type="small" themeColor="arc" style={styles.grow} numberOfLines={1}>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.grow} numberOfLines={1}>
         {names.join(' & ')} · {friendship.tier}
       </ThemedText>
-      <ThemedText type="pixel" themeColor="arc">
+      <ThemedText type="pixel" themeColor="bond">
         +{percent(friendship.bonus)}
       </ThemedText>
     </View>
@@ -63,7 +67,9 @@ export function FriendshipOddsRow({ names, friendship }: { names: string[]; frie
 export function FriendshipUp({ names, friendship }: { names: string[]; friendship: Friendship }) {
   return (
     <View style={styles.up}>
-      <PixelIcon name="link" color={Colors.arc} scale={3} />
+      <View style={styles.stripIcon}>
+        <PixelIcon name="link" color={Colors.arc} scale={3} />
+      </View>
       <View style={styles.grow}>
         <ThemedText type="smallBold">
           {names.join(' and ')} are now {friendship.tier}
@@ -135,6 +141,8 @@ export function BestFriend({
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  // Matches the Bond-up strip's portrait slot (STRIP_ICON in expedition-cards)
+  stripIcon: { width: 36, alignItems: 'center' },
   pips: { flexDirection: 'row', gap: Spacing.one + 2, paddingRight: 2 },
   oddsRow: {
     alignSelf: 'stretch',
@@ -155,8 +163,9 @@ const styles = StyleSheet.create({
   best: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.three - 6,
+    gap: Spacing.three - 4,
   },
-  portrait: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  // As wide as the trait tiles above it on Customize, so the text lines up
+  portrait: { width: 40, height: 32, alignItems: 'center', justifyContent: 'center' },
   bestText: { flex: 1 },
 });

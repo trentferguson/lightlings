@@ -71,6 +71,16 @@ def register_database(user_id: str, url: URL | str) -> None:
         old.dispose()
 
 
+def forget_database(user_id: str) -> None:
+    # Account deletion: drop the registration and the cached engine, so nothing in this
+    # process can open (and so re-create) the file again
+    with _guard:
+        _databases.pop(user_id, None)
+        engine = _engines.pop(user_id, None)
+    if engine is not None:
+        engine.dispose()
+
+
 def database_url(user_id: str) -> URL:
     try:
         return _databases[user_id]
@@ -82,7 +92,7 @@ def engine_for(user_id: str) -> Engine:
     with _guard:
         engine = _engines.get(user_id)
         if engine is None:
-            engine = _make_engine(database_url(user_id))
+            engine = make_engine(database_url(user_id))
             _engines[user_id] = engine
         return engine
 
@@ -91,11 +101,11 @@ def current_engine() -> Engine:
     return engine_for(current_user_id())
 
 
-def _make_engine(url: URL) -> Engine:
+def make_engine(url: URL | str) -> Engine:
     # NullPool: a cached engine holds no open connections, so one per user costs no file
     # handles (a pooled SQLite engine keeps several open, and a thousand users' worth
     # would pass the usual open-file limit).
-    engine = create_engine(url, poolclass=NullPool)
+    engine = create_engine(make_url(url), poolclass=NullPool)
     if engine.dialect.name == "sqlite":
         # Registered per engine, inside the factory, so no file can end up running without
         # WAL or foreign keys

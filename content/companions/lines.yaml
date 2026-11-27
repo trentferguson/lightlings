@@ -16,6 +16,7 @@
 #   idle            nothing new - occasional flavor
 #   pet             you tapped it
 #   asleep          you tapped it between midnight and 6am
+#   settings        watching you on the Settings page (one line per visit)
 #
 # With nothing else to say it sometimes says its current wish instead (that text lives
 # in ../wishes/wishes.yaml).
@@ -28,6 +29,7 @@ completion:
   - "Still thinking about that {goal} {activity}."
   - "{activity}, {goal}. Checked off forever."
   - "We earned that {goal} on {activity}. Fair and square."
+  - "Great job on {activity}! That's why I stick with you :)"
 
 personal_best:
   - "New best time on {activity}! We're getting fast."
@@ -40,13 +42,14 @@ solo_deathless:
   - "Not a single death in {activity}. Just you and me."
 
 solo:
-  - "Just the two of us in {activity}. My favorite."
+  - "Just the two of us in {activity}. My favorite :)"
   - "Solo {activity}! Who needs a fireteam?"
-  - "We took on {activity} alone. Brave."
+  - "We took on {activity} all by ourselves- I wasn't scared. You?"
 
 deathless:
   - "Zero deaths in {activity}. Very tidy."
   - "Didn't need a single revive in {activity}!"
+  - "I was ready to revive you, but you didn't need it!"
 
 run:
   - "That {activity} run was fun!"
@@ -70,7 +73,6 @@ idle:
   - "Somewhere out there, a lost sector is waiting for us."
   - "Do you think the Traveler has a favorite?"
   - "I counted the stars. There are ten."
-  - "Just vibing in the void."
 
 pet:
   - "Hehe."
@@ -78,8 +80,15 @@ pet:
   - "Again! Again!"
   - "That tickles."
   - "I like you too."
+  - "Just a little further to the left"
 
 asleep:
   - "Zzz... five more minutes..."
   - "...mm? Is it reset already?"
   - "Zzz... no, YOU'RE the chosen one..."
+
+settings:
+  - "Fiddling with the knobs?"
+  - "Ooh, what does this one do?"
+  - "Tidying up? I'll supervise."
+  - "Everything looks in order to me!"

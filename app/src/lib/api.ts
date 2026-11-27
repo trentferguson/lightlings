@@ -1,16 +1,16 @@
 // Thin client for the Lightlings backend.
 // Response types mirror lightlings/web/schemas.py.
+import { APP_VERSION, requireUpdate } from '@/lib/app-version';
+import { clearSession, sessionToken } from '@/lib/session';
 
 // Must be referenced with dot notation so Expo can inline it at build time
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
-// The backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the app
-// bundle in plain text - fine for a personal build, replaced by sign-in later.
+// A self-hosted backend's LL_API_TOKEN, if it has one. EXPO_PUBLIC_ values sit in the
+// app bundle in plain text - fine for a personal build. Hosted servers use the sign-in
+// session instead (lib/session.ts).
 const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
 
 const TIMEOUT_MS = 15_000;
-// "Sync now" blocks until the sync is done: ~3s normally, but a veteran's first
-// sync (years of history, then PGCRs) can take a minute or two
-const SYNC_TIMEOUT_MS = 180_000;
 
 export class ApiError extends Error {
   constructor(
@@ -20,6 +20,11 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+// No answer, or the server's broken (5xx): what "Can't reach Lightlings" is for
+export function serverUnreachable(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === undefined || err.status >= 500);
 }
 
 export function apiUrl(): string | undefined {
@@ -38,6 +43,8 @@ export async function request<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const session = sessionToken();
+  const token = session ?? API_TOKEN;
   let resp: Response;
   try {
     resp = await fetch(`${API_URL}${path}`, {
@@ -45,17 +52,25 @@ export async function request<T>(
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+        'X-App-Version': APP_VERSION,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
   } catch {
-    throw new ApiError(`Can't reach the backend at ${API_URL}`);
+    throw new ApiError("Can't reach Lightlings. Check your connection and try again.");
   } finally {
     clearTimeout(timer);
   }
 
   const body = await resp.json().catch(() => null);
+  if (resp.status === 401 && session && session === sessionToken()) {
+    // Expired or signed out elsewhere: back to the sign-in screen
+    await clearSession();
+  }
+  if (resp.status === 426 && body?.detail?.code === 'update_required') {
+    requireUpdate(body.detail.update_url ?? null);
+  }
   if (!resp.ok) {
     // FastAPI errors are {"detail": "..."} or {"detail": {"code", "message"}}
     const detail = body?.detail;
@@ -74,6 +89,7 @@ export type HealthComponent = {
 
 export type HealthResponse = {
   ok: boolean;
+  mode: 'selfhost' | 'hosted';
   components: Record<string, HealthComponent>;
 };
 
@@ -129,13 +145,15 @@ export type FeedItem = {
 };
 
 
-export type SealIcon = 'moon' | 'heart' | 'flag' | 'gem';
+// The icon's name, and its 15x15 art (rows of '.', 'x' dim, 'X' full) for the crest
+export type SealIcon = string;
 
 export type TitleInfo = {
   seal_id: string;
   title: string;
   color: string;
   icon: SealIcon;
+  art: string[];
 };
 
 export type SealObjective = {
@@ -152,6 +170,7 @@ export type Seal = {
   title: string;
   color: string;
   icon: SealIcon;
+  art: string[];
   objectives: SealObjective[];
   completed: number;
   total: number;
@@ -172,22 +191,53 @@ export type Summary = {
   account_name: string | null;
   last_synced_at: string | null;
   title: TitleInfo | null;
+  // null until chosen in onboarding
+  history_mode: HistoryMode | null;
+  // Why the last sync failed (a banner on Home); null once a sync works
+  sync_problem: SyncProblem | null;
+};
+
+// reauth: sign in to Bungie again. maintenance / bungie: Bungie down or not answering.
+export type SyncProblem = 'reauth' | 'maintenance' | 'bungie';
+
+// full: your Destiny history counts. fresh: only what you do from signing up on.
+export type HistoryMode = 'full' | 'fresh';
+
+export type HistoryStart = {
+  level: number;
+  completions: number;
+  companions: number;
+  habitats: number;
+};
+
+export type HistoryView = {
+  mode: HistoryMode | null;
+  // Where each choice would start you right now (null from historyMode)
+  preview: Record<HistoryMode, HistoryStart> | null;
 };
 
 export type MatchChanges = { added: string[]; removed: string[]; updated: string[] };
 
 export type CheckResponse = { changes: MatchChanges; level: Level };
 
-export type SyncResponse = {
-  status: 'success' | 'partial';
+export type SyncRun = {
+  id: number;
+  started_at: string;
+  finished_at: string | null;
+  // partial: some characters or PGCRs failed, the rest synced
+  status: 'running' | 'success' | 'partial' | 'error';
+  error_message: string | null;
+  error_code: 'bungie_reauth_required' | 'bungie_maintenance' | 'bungie_error' | 'error' | null;
   first_sync: boolean;
-  newly_completed: string[];
   records_newly_completed: number;
+  // Counts update while it runs, so they double as progress
   activities_added: number;
   pgcrs_fetched: number;
-  errors: string[];
-  level: Level;
+  completions_added: number;
 };
+
+// started: false = a sync already running, or one that finished under a minute ago
+export type SyncStart = { started: boolean; run: SyncRun };
 
 export type Bond = {
   // This round's level - starts over at 1 after each prestige
@@ -219,12 +269,27 @@ export type Trinket = {
 export type TrinketAbility = {
   name: string;
   description: string;
-  effect: 'success' | 'loot_chance' | 'rarity_boost' | 'faster';
-  value: number;
-  // Ready to show: "+3%", "×1.2", "-25%"
+  effect:
+    | 'success'
+    | 'loot_chance'
+    | 'rarity_boost'
+    | 'faster'
+    | 'salvage'
+    | 'comms_relay'
+    | 'new_stock'
+    | 'honorary_specialist'
+    | 'friendship_bracelet'
+    | 'rarity_floor'
+    | 'second_chance'
+    | 'echo';
+  // A number, true for the on/off effects, a rarity id for rarity_floor
+  value: number | boolean | string;
+  // Ready to show: "+3%", "×1.2", "-25%", "No repeats", "up to +8%"
   value_label: string;
   // Expedition kinds it works on; empty = every one
   kinds: string[];
+  // When it works ("Fri–Mon", "Alone", "+2% per teammate"); null = always
+  condition: string | null;
 };
 
 export type CarriedTrinket = {
@@ -235,6 +300,10 @@ export type CarriedTrinket = {
   rarity_name: string;
   color: string;
   ability: TrinketAbility;
+  // Its conditions hold for this fireteam; an inactive one adds nothing
+  active: boolean;
+  // What it adds on this trip
+  value_label: string;
 };
 
 // Spot -> the trinket shown there (null = empty). "left" unlocks with prestige.
@@ -277,6 +346,9 @@ export type CompanionData = {
   height: number;
   palette: string[];
   frames: { name: string; rows: string[] }[];
+  // How long each idle frame shows (ms): one for all, or one per idle frame.
+  // companion.yaml `idle_ms`, default 550
+  idle_ms?: number | number[];
   variants: CompanionVariant[];
   // Speech lines by event (shared pool + its own). Templates use {activity} / {goal}.
   lines: Partial<Record<LineEvent, string[]>>;
@@ -308,6 +380,8 @@ export type Friendship = {
   bonus: number;
   next_tier: string | null;
   next_at: number | null;
+  // Previews only: false when this pair's bonus doesn't count (only the strongest few do)
+  counts?: boolean;
 };
 
 // A friendship seen from one companion: companion_id is the other one
@@ -319,6 +393,8 @@ export type Trait = {
   id: string;
   name: string;
   description: string;
+  // The signature trait's pixel icon (PIXEL_ICONS); null = the star
+  icon: string | null;
   // When it acts: 'run' = Bond from runs (never player XP)
   hook: 'run';
   value_label: string;
@@ -327,6 +403,8 @@ export type Trait = {
   // ...or after this many prestiges
   prestige: number;
   unlocked: boolean;
+  // Said after a run this trait boosted; empty = the companion's shared 'perk' lines
+  lines: string[];
 };
 
 // A scene a companion can live in - see content/habitats/habitats.yaml.
@@ -343,7 +421,7 @@ export type Habitat = {
   stars: string;
   bright_stars: string;
   star_opacity: number;
-  decor: ('skyline' | 'traveler' | 'motes')[];
+  decor: ('skyline' | 'traveler' | 'motes' | 'snow' | 'lights')[];
   decor_color: string | null;
 };
 
@@ -359,7 +437,15 @@ export type LineEvent =
   | 'friend_away'
   | 'idle'
   | 'pet'
-  | 'asleep';
+  | 'asleep'
+  | 'settings';
+
+export type AccountInfo = {
+  display_name: string | null;
+  // "Steam", "PlayStation"...
+  platform: string | null;
+  tracking_started_at: string | null;
+};
 
 export type CompanionSelection = { companion_id: string; variant_id: string };
 
@@ -396,6 +482,8 @@ export type BondLogEntry = {
   // Stable keys for the same modifiers - match on these, not the labels
   // ('perk' = one of the equipped companion's traits applied)
   tags: ('solo' | 'deathless' | 'personal_best' | 'first_this_week' | 'joined_midway' | 'perk')[];
+  // Which trait boosted it, when 'perk' is in tags
+  trait_id: string | null;
 };
 
 export type BountiesResponse = { week_start: string; week_end: string; bounties: Bounty[] };
@@ -453,6 +541,8 @@ export type ExpeditionOffer = {
   type_name: string;
   // Most companions that can go
   fireteam: number;
+  // The bonus for each team size (index 0 = one companion), before the Bond weight
+  fireteam_bonus?: number[];
   hours: number;
   base_success: number;
   bond_xp: number;
@@ -492,6 +582,52 @@ export type Expedition = {
   report: string[] | null;
   // null until they're back, or if they found nothing
   loot: ExpeditionLoot | null;
+  // Raids only, once they're back
+  raid?: RaidProgress | null;
+};
+
+// A raid encounter as the offer shows it: name is null for a boss nobody has reached
+export type RaidEncounterPreview = { name: string | null; boss: boolean };
+
+export type RaidOffer = ExpeditionOffer & {
+  encounters: RaidEncounterPreview[];
+  // How the latest earlier try at this raid went
+  last_time: {
+    cleared: number;
+    total: number;
+    wiped_at: string | null;
+    wiped_attempts: number | null;
+  } | null;
+  // The best odds anyone on the bench could get; null once it's sent
+  best_chance: number | null;
+};
+
+export type RaidView = {
+  status: 'locked' | 'open' | 'sent';
+  unlock_level: number;
+  week_start: string;
+  week_end: string;
+  // null while locked
+  offer: RaidOffer | null;
+  expedition_id: number | null;
+  // Once this week's raid is back
+  result: 'cleared' | 'wiped' | null;
+  cleared: number | null;
+};
+
+// How far a raid got - only the encounters they reached
+export type RaidProgress = {
+  total: number;
+  cleared: number;
+  encounters: {
+    name: string;
+    boss: boolean;
+    result: 'cleared' | 'wiped';
+    // Tries it took, or wipes before they gave up
+    attempts: number;
+    // Only the encounter that decided it (the wipe, or the last on a clear) has one
+    line: string | null;
+  }[];
 };
 
 export type ExpeditionsResponse = {
@@ -500,14 +636,19 @@ export type ExpeditionsResponse = {
   offers: ExpeditionOffer[];
   expeditions: Expedition[];
   friendships: Friendship[];
+  // This week's raid; missing from older servers, null when none are set up
+  raid?: RaidView | null;
 };
 
 // chance is null when this fireteam can't go - problem says why. friends: each
 // pair on the fireteam (their bonus is already in chance).
 export type ChancePart = {
-  kind: 'base' | 'fireteam' | 'bond' | 'specialty' | 'friends' | 'trinkets' | 'cap';
+  // rewind: a rewind trinket's second try at the odds (after the cap)
+  kind: 'base' | 'fireteam' | 'specialty' | 'friends' | 'trinkets' | 'cap' | 'rewind';
   // Negative for "cap" (the total was over the cap)
   amount: number;
+  // fireteam only: the team's average best Bond level, which scaled it
+  avg_bond?: number | null;
 };
 
 export type ExpeditionPreview = {
@@ -529,21 +670,25 @@ export type ExpeditionCollectResponse = {
   bond_before: Record<string, Bond>;
   bond_after: Record<string, Bond>;
   friendship_ups: Friendship[];
+  // Shown in the report and already marked seen, so no popup follows
+  bond_ups: BondUp[];
+};
+
+export type BondUp = {
+  companion_id: string;
+  companion_name: string;
+  from_level: number;
+  to_level: number;
+  variants_unlocked: { id: string; name: string }[];
 };
 
 export type Celebrations = {
   completions: FeedItem[];
   bounties_ready: { id: string; name: string; bond_xp: number }[];
-  bond_ups: {
-    companion_id: string;
-    companion_name: string;
-    from_level: number;
-    to_level: number;
-    variants_unlocked: { id: string; name: string }[];
-  }[];
+  bond_ups: BondUp[];
   level_up: { from_level: number; to_level: number } | null;
   companions_unlocked: { id: string; name: string; unlock_level: number }[];
-  seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon }[];
+  seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon; art: string[] }[];
   week_start: string;
 };
 
@@ -559,6 +704,50 @@ export type CelebrationsAck = {
 
 const goalPath = (goalId: string) => `/api/goals/${encodeURIComponent(goalId)}/check`;
 
+// What only changes with the content - sprites and speech lines, ~95% of the companions
+// list - comes from GET /api/companions/assets once per `assets_version` and is merged
+// back in, so screens still get whole CompanionData
+type CompanionAssets = Pick<
+  CompanionData,
+  'width' | 'height' | 'palette' | 'frames' | 'idle_ms' | 'lines'
+>;
+type AssetsResponse = { version: string; companions: Record<string, CompanionAssets> };
+type LeanCompanionsResponse = Omit<CompanionsResponse, 'companions'> & {
+  companions: (Omit<CompanionData, keyof CompanionAssets> & Partial<CompanionAssets>)[];
+  // Missing from servers older than the split, which send the whole list anyway
+  assets_version?: string;
+};
+
+let assets: { version: string; response: Promise<AssetsResponse> } | null = null;
+
+function companionAssets(version: string): Promise<AssetsResponse> {
+  if (assets?.version !== version) {
+    const response = request<AssetsResponse>('/api/companions/assets');
+    const entry = { version, response };
+    assets = entry;
+    // A failed download shouldn't stick: the next call tries again
+    response.catch(() => {
+      if (assets === entry) assets = null;
+    });
+  }
+  return assets!.response;
+}
+
+async function companions(): Promise<CompanionsResponse> {
+  const lean = await request<LeanCompanionsResponse>('/api/companions?assets=false');
+  if (!lean.assets_version) return lean as CompanionsResponse;
+  let { companions: byId } = await companionAssets(lean.assets_version);
+  // Content changed between the two requests: fetch the assets once more
+  if (lean.companions.some((c) => !byId[c.id])) {
+    assets = null;
+    ({ companions: byId } = await companionAssets(lean.assets_version));
+  }
+  return {
+    ...lean,
+    companions: lean.companions.filter((c) => byId[c.id]).map((c) => ({ ...c, ...byId[c.id] })),
+  };
+}
+
 export const api = {
   health: () => request<HealthResponse>('/api/health'),
   summary: () => request<Summary>('/api/summary'),
@@ -568,8 +757,27 @@ export const api = {
   content: (id: string) => request<Content>(`/api/content/${encodeURIComponent(id)}`),
   check: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'POST' }),
   uncheck: (goalId: string) => request<CheckResponse>(goalPath(goalId), { method: 'DELETE' }),
-  sync: () => request<SyncResponse>('/api/sync', { method: 'POST' }, SYNC_TIMEOUT_MS),
-  companions: () => request<CompanionsResponse>('/api/companions'),
+  // Answers at once; follow the run with syncRun (lib/sync.ts does both)
+  sync: () => request<SyncStart>('/api/sync', { method: 'POST' }),
+  syncRun: (id: number) => request<SyncRun>(`/api/sync/runs/${id}`),
+  // For traits like "runs after 10pm": the server's LL_TIMEZONE can't fit every player
+  setTimezone: (timezone: string) =>
+    request<null>('/api/settings/timezone', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timezone }),
+    }),
+  account: () => request<AccountInfo>('/api/settings/account'),
+  history: () => request<HistoryView>('/api/settings/history'),
+  // Just the mode, quickly: asked on every launch, and it holds the splash screen
+  historyMode: () => request<HistoryView>('/api/settings/history?preview=false', {}, 5_000),
+  setHistory: (mode: HistoryMode) =>
+    request<HistoryView>('/api/settings/history', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    }),
+  companions: () => companions(),
   bounties: () => request<BountiesResponse>('/api/bounties'),
   celebrations: () => request<Celebrations>('/api/celebrations'),
   ackCelebrations: (body: CelebrationsAck) =>

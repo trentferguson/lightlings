@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import { ExpeditionCard, OfferCard, ReportCard } from '@/components/expedition-cards';
+import { RaidStrip } from '@/components/raid';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
@@ -16,13 +17,14 @@ import { Colors } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
 import {
   api,
+  type BondUp,
   type CompanionsResponse,
   type Expedition,
   type ExpeditionsResponse,
   type Friendship,
 } from '@/lib/api';
 import { requestCelebrationCheck } from '@/lib/celebration-events';
-import { benchOf } from '@/lib/expeditions';
+import { RAID_SLOT, benchOf } from '@/lib/expeditions';
 import { timeUntil } from '@/lib/format';
 
 type Data = { board: ExpeditionsResponse; companions: CompanionsResponse };
@@ -38,9 +40,11 @@ export default function ExpeditionsScreen() {
   const data = useApiData(fetchData);
   const [now, setNow] = useState(() => new Date());
   const [collectingId, setCollectingId] = useState<number | null>(null);
-  const [report, setReport] = useState<{ expedition: Expedition; friendshipUps: Friendship[] } | null>(
-    null,
-  );
+  const [report, setReport] = useState<{
+    expedition: Expedition;
+    friendshipUps: Friendship[];
+    bondUps: BondUp[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,7 +76,11 @@ export default function ExpeditionsScreen() {
           ? Haptics.NotificationFeedbackType.Success
           : Haptics.NotificationFeedbackType.Warning,
       );
-      setReport({ expedition: result.expedition, friendshipUps: result.friendship_ups ?? [] });
+      setReport({
+        expedition: result.expedition,
+        friendshipUps: result.friendship_ups ?? [],
+        bondUps: result.bond_ups ?? [],
+      });
       await data.reloadQuietly();
       requestCelebrationCheck();
     } catch (e) {
@@ -114,6 +122,7 @@ export default function ExpeditionsScreen() {
           expedition={report.expedition}
           team={teamOf(report.expedition.companion_ids)}
           friendshipUps={report.friendshipUps}
+          bondUps={report.bondUps}
           onDismiss={() => setReport(null)}
         />
       )}
@@ -127,6 +136,31 @@ export default function ExpeditionsScreen() {
               : ''}
           </ThemedText>
         </Card>
+      )}
+
+      {/* Weekly, so it only needs to be seen, not big - its detail is on the send sheet */}
+      {board?.raid && (
+        <>
+          <SectionHeader
+            plain
+            title="Weekly Raid"
+            right={
+              board.raid.status !== 'locked' &&
+              board.raid.offer && (
+                <ThemedText type="small" themeColor="textMuted">
+                  Resets in {timeUntil(board.raid.week_end, now)}
+                </ThemedText>
+              )
+            }
+          />
+          <RaidStrip
+            raid={board.raid}
+            now={now}
+            onPress={() =>
+              router.push({ pathname: '/expedition', params: { slot: String(RAID_SLOT) } })
+            }
+          />
+        </>
       )}
 
       {out.length > 0 && (
@@ -149,7 +183,7 @@ export default function ExpeditionsScreen() {
         <>
           <SectionHeader
             plain
-            title="Today's board"
+            title="Today's Board"
             right={
               <ThemedText type="small" themeColor="textMuted">
                 New in {timeUntil(board.day_end, now)}

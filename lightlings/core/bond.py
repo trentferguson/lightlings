@@ -29,6 +29,8 @@ from .db import (
     utcnow,
 )
 from .db.account import get_account
+from .db.preferences import get_preference, set_preference
+from .matcher import FRESH
 from .traits import RunContext, RunTraits
 from .wishes import day_start
 
@@ -136,6 +138,10 @@ def _curve() -> CurveDef:
 def bond_cost(level: int) -> int:
     curve = _curve()
     return curve.base_cost + curve.cost_step * (level - 1)
+
+
+def max_bond_level() -> int:
+    return _curve().max_level
 
 
 def max_bond_cost() -> int:
@@ -267,14 +273,32 @@ class _BondClock:
         return bond_for_xp(total, prestiges).best_level, prestiges
 
 
-def _player_zone() -> tzinfo:
-    # The player's time zone, for traits like "runs after 10pm"
-    name = load_config().timezone
+TIMEZONE_KEY = "timezone"
+
+
+def valid_timezone(name: str) -> bool:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return True
+
+
+def player_zone() -> tzinfo:
+    # The player's time zone, for traits like "runs after 10pm" and trinket conditions:
+    # the one their phone reports (PUT /api/settings/timezone), else LL_TIMEZONE. Hosted
+    # can't use one process-wide zone for everyone.
+    stored = get_preference(TIMEZONE_KEY) or {}
+    name = stored.get("name") or load_config().timezone
     try:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError):
-        logger.warning("Unknown LL_TIMEZONE '%s' - using UTC", name)
+        logger.warning("Unknown time zone '%s' - using UTC", name)
         return UTC
+
+
+def set_player_zone(name: str) -> None:
+    set_preference(TIMEZONE_KEY, {"name": name})
 
 
 def _dedupe(runs: list[ActivityRun]) -> list[ActivityRun]:
@@ -321,6 +345,8 @@ def run_awards(db: Session) -> list[RunAward]:
     if rules is None or account is None or account.tracking_started_at is None:
         return []
     tracking_start = account.tracking_started_at
+    # Fresh mode: only post-signup runs set personal bests, so the bonus is earnable at once
+    pb_since = tracking_start if account.history_mode == FRESH else datetime.min
 
     categories = _resolved_categories(db, rules)
 
@@ -335,8 +361,8 @@ def run_awards(db: Session) -> list[RunAward]:
         return []
 
     # Every matching run, failed ones included (traits count attempts and wipes).
-    # Pre-tracking runs earn nothing but still set personal bests, "first this week"
-    # order and streaks.
+    # Pre-tracking runs earn nothing but still set personal bests (full mode only),
+    # "first this week" order and streaks.
     runs = _dedupe(db.query(ActivityRun).filter(bond_filter).all())
 
     names = _hash_names(db)
@@ -346,7 +372,7 @@ def run_awards(db: Session) -> list[RunAward]:
     timeline = EquipTimeline(db)
     traits = {c.id: RunTraits(c.traits) for c in get_companions() if c.traits}
     clock = _BondClock(db)
-    zone = _player_zone()
+    zone = player_zone()
     best_time: dict[str, int] = {}
     seen_weeks: set[tuple[str, datetime]] = set()
     deathless_streak = 0
@@ -416,7 +442,10 @@ def run_awards(db: Session) -> list[RunAward]:
 
         # Records update whether or not this run earns Bond
         seen_weeks.add(week_key)
-        if full_run and time and (group not in best_time or time < best_time[group]):
+        if (
+            full_run and time and run.period >= pb_since
+            and (group not in best_time or time < best_time[group])
+        ):
             best_time[group] = time
         failed_since_clear[group] = 0
         last_clear = (run.period, group)

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Lightlings</title>
+<meta name="description" content="What Lightlings stores, why, who else handles it, and how long it's kept.">
+<link rel="icon" type="image/png" href="chicken.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/"><img class="pixel" src="chicken.png" alt="">Lightlings</a>
+    <nav aria-label="Site">
+      <a href="/support">Support</a>
+      <a href="/privacy" aria-current="page">Privacy</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Privacy</h1>
+    <p class="meta">Last updated November 25, 2026</p>
+
+    <div class="card">
+      <h2>The short version</h2>
+      <ul>
+        <li>Lightlings reads your Destiny activity from Bungie to run the app. Nothing else.</li>
+        <li>We never see your Bungie password, and we don't have your email address.</li>
+        <li>No ads, no analytics, no tracking. Your data isn't sold or shared.</li>
+        <li>Delete your account in the app any time, and it's gone.</li>
+      </ul>
+    </div>
+
+    <h2>What we store</h2>
+    <h3>From Bungie, when you sign in</h3>
+    <ul>
+      <li>Your Bungie.net and Destiny account ids, your platform, and your Bungie name (like Guardian#1234).</li>
+      <li>The sign-in tokens Bungie gives us, which let our server read your Destiny activity. They're encrypted on our server.</li>
+    </ul>
+    <h3>From your Destiny account</h3>
+    <ul>
+      <li>Your characters (class, Power level, when you last played them).</li>
+      <li>Which triumphs you've completed.</li>
+      <li>Your activity history: what you played, when, for how long, whether you finished, your deaths, how many people were in your fireteam, and your own kill counts (like precision or melee kills). We don't keep the names of the people you played with.</li>
+    </ul>
+    <h3>From using Lightlings</h3>
+    <ul>
+      <li>What you do in the app: checklist ticks, your companions and the names you give them, wishes, bounties, expeditions and trinkets, and your settings.</li>
+      <li>Your phone's time zone, so time-of-day companion traits use your local time.</li>
+      <li>Your sign-in session (stored only in scrambled form) and when you last opened the app.</li>
+    </ul>
+
+    <h2>What we don't collect</h2>
+    <p>Your email address, your Bungie password (you sign in on Bungie's own page), your location, contacts or photos, or any advertising id. Lightlings has no ads and no analytics or tracking code.</p>
+
+    <h2>How it's used</h2>
+    <p>Only to run Lightlings: syncing your activity, working out your level, your companions' Bond, expeditions and the rest. We don't use it for anything else, and we don't sell it or share it with anyone, except the services below that keep the app running.</p>
+
+    <h2>Who else handles it</h2>
+    <ul>
+      <li><strong>Bungie</strong>: where your Destiny data comes from, and where you sign in. Bungie's own <a href="https://www.bungie.net/7/en/Legal/PrivacyPolicy">privacy policy</a> covers that.</li>
+      <li><strong>DigitalOcean</strong>: runs our server, in New York, USA.</li>
+      <li><strong>Cloudflare</strong>: stores our backups and hosts this website. We don't add cookies or analytics to these pages.</li>
+      <li><strong>Apple</strong>: TestFlight and the App Store may collect crash reports and usage data, depending on your Apple settings. That's covered by Apple's privacy policy.</li>
+    </ul>
+
+    <h2>Server logs</h2>
+    <p>Our server logs what it does (for example, "sync finished") so we can fix problems. Log lines are tagged with the first few characters of a random account id and can include Destiny game ids, but never your name or IP address. Older logs are deleted automatically as new ones come in.</p>
+
+    <h2>How long we keep it</h2>
+    <ul>
+      <li><strong>While you have an account.</strong> Signing out doesn't delete anything, so you can sign back in.</li>
+      <li><strong>Deleting your account</strong> (Settings › Account › Delete account) signs you out everywhere and removes your data from our server, usually right away and always within a day. Our backups are kept for 30 days, so it's gone from those within 30 days.</li>
+      <li><strong>Accounts nobody opens for 12 months</strong> are deleted automatically. We don't have your email address, so we can't warn you first.</li>
+    </ul>
+
+    <h2>Keeping it safe</h2>
+    <p>Everything travels over HTTPS. Bungie sign-in tokens are encrypted on our server, each account's data is kept in its own database, and Lightlings only ever asks Bungie for read access, so it can't change anything in your game.</p>
+
+    <h2>Children</h2>
+    <p>Lightlings isn't meant for children under 13, and we don't knowingly collect data from them. If you think a child has an account, email us and we'll delete it.</p>
+
+    <h2>Questions or requests</h2>
+    <p>For anything about your data, including a copy of it or deleting it without the app, email <a href="mailto:support@lightlings.app">support@lightlings.app</a>.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, we'll update this page and the date at the top.</p>
+  </main>
+
+  <footer>
+    <p>Lightlings is a fan-made app. It isn't affiliated with or endorsed by Bungie, Inc. &copy; Bungie, Inc. All rights reserved. Destiny, the Destiny Logo, Bungie and the Bungie logo are among the trademarks of Bungie, Inc.</p>
+    <p><a href="/support">Support</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@lightlings.app">support@lightlings.app</a></p>
+  </footer>
+</div>
+</body>
+</html>

@@ -19,14 +19,14 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Icon sf={{ default: 'shield', selected: 'shield.fill' }} />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="expeditions">
-        <NativeTabs.Trigger.Label>Expeditions</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'map', selected: 'map.fill' }} />
-      </NativeTabs.Trigger>
-
       <NativeTabs.Trigger name="triumphs">
         <NativeTabs.Trigger.Label>Triumphs</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'trophy', selected: 'trophy.fill' }} />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="expeditions">
+        <NativeTabs.Trigger.Label>Expeditions</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'map', selected: 'map.fill' }} />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

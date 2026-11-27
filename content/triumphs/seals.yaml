@@ -9,22 +9,44 @@
 #   id, name        id is what's saved; name is shown on the seal
 #   title           what you wear once it's complete
 #   color           #RRGGBB - the seal's emblem and title color
-#   icon            the glyph on its emblem: moon, heart, flag, gem
+#   icon            the art inside its crest, by name from icons.yaml
 #   objectives      the requirements (below)
 #
 # Objective fields: name, description, type, then that type's options.
-# `count` is how many are needed (default 1).
+# `count` is how many are needed (default 1). `count: all` (goals, trinkets, companions,
+# companions_unlocked, companions_prestiged, habitats, skins, traits) means every one there is - for goals,
+# every one still playable - so new content reopens the objective.
 #   goals        different content with a catalog goal completed
 #                options: kind (dungeon, lost_sector, ...), variant (solo_flawless, ...)
 #   bond         any companion reaching a Bond level (highest ever - prestige keeps it)
 #                options: level
-#   prestige     companion prestiges
+#   companions   different companions at a Bond level or higher; count can be `all`
+#                options: level
+#   friendship   companion pairs at a friendship tier (expeditions.yaml); with count 1
+#                it shows the best pair's trips toward the tier
+#                options: tier (its name)
+#   prestige     companion prestiges (all of them together)
+#   companions_prestiged  companions prestiged at least `times` times each; with count 1
+#                it shows the best companion's prestiges
+#                options: times
 #   wishes       wishes granted
+#   wish_days    days with at least per_day wishes granted; with count 1 it shows the
+#                best day so far
+#                options: per_day, in_a_row (true = the days must be back to back)
 #   bounties     weekly bounties claimed
 #   expeditions  expedition reports read
 #                options: kind (lost_sector, mission, exotic_mission, dungeon), success (true/false)
 #   trinkets     different trinkets found
 #                options: rarity (common ... exotic)
+#   companions_unlocked   companions unlocked (by player level)
+#   habitats     habitats unlocked (by player level)
+#   skins        companion color skins unlocked (by each companion's Bond; Original
+#                doesn't count)
+#   traits       companion traits unlocked, signature ones included. Skins and traits
+#                only count for companions you've unlocked.
+#   seals        other seals completed. Only seals without a seals objective of their
+#                own count, so there are no loops.
+#                options: seals (a list of ids; default count = all of them)
 #
 # A seal with a mistake (unknown type, missing option) is skipped with a log
 # line saying why; the rest keep working.
@@ -32,61 +54,221 @@
 seals:
   - id: lone-wolf
     name: Lone Wolf
-    title: Lone Wolf
+    title: The Unwitnessed
     color: "#82DBFF"
     icon: moon
     objectives:
       - name: Alone in the Dark
-        description: Clear any dungeon solo.
+        description: Clear any dungeon solo
         type: goals
         kind: dungeon
         variant: solo
       - name: Flawless Alone
-        description: Clear any dungeon solo without dying.
+        description: Clear any dungeon solo without dying
         type: goals
         kind: dungeon
         variant: solo_flawless
       - name: Master of None
-        description: Solo flawless 3 different Master lost sectors.
+        description: Solo flawless 3 different Master lost sectors
         type: goals
         kind: lost_sector
         variant: master_solo_flawless
         count: 3
+      - name: Solo Operative
+        description: Clear every Solo Op
+        type: goals
+        kind: solo_op
+        variant: clear
+        count: all
+      - name: Relic Runner
+        description: Clear any exotic mission solo
+        type: goals
+        kind: exotic_mission
+        variant: solo
+      - name: Untouchable
+        description: Solo flawless any exotic mission
+        type: goals
+        kind: exotic_mission
+        variant: solo_flawless
+      - name: Pack of One
+        description: Clear three different dungeons solo
+        type: goals
+        kind: dungeon
+        variant: solo
+        count: 3
+      - name: Forever Alone
+        description: Solo flawless 10 Master Lost Sectors
+        type: goals
+        kind: lost_sector
+        variant: master_solo_flawless
+        count: 10
 
   - id: kindred
-    name: Kindred
-    title: Kindred
+    name: Caretaker
+    title: Keeper of Wishes
     color: "#FF8FB1"
     icon: heart
     objectives:
+      - name: Getting Close
+        description: Reach Bond Level 5 with any companion
+        type: bond
+        level: 5
+      - name: Wishkeeper
+        description: Grant 25 wishes
+        type: wishes
+        count: 25
+      - name: Odd Jobs
+        description: Complete 10 weekly bounties
+        type: bounties
+        count: 10
+      - name: Star Gazing
+        description: Grant all 7 wishes in a single day
+        type: wish_days
+        per_day: 7
       - name: Inseparable
-        description: Reach max Bond with any companion.
+        description: Reach max Bond with any companion
         type: bond
         level: 10
       - name: Second Wind
-        description: Prestige a companion.
+        description: Prestige a companion
         type: prestige
-      - name: Wishkeeper
-        description: Grant 25 wishes.
+      - name: Best Friends Furever
+        description: Get any two companions to Inseparable (max friendship)
+        type: friendship
+        tier: Inseparable
+      - name: Shooting Stars
+        description: Grant 100 companion wishes
         type: wishes
-        count: 25
+        count: 100
+      - name: The Favorite Child
+        description: Prestige one companion 3 times
+        type: companions_prestiged
+        times: 3
 
   - id: wayfinder
     name: Wayfinder
-    title: Wayfinder
+    title: The Lantern Bearer
     color: "#7BC866"
-    icon: flag
+    icon: lantern
     objectives:
-      - name: Off They Go
-        description: Read 10 expedition reports.
+      - name: First Steps
+        description: Read 10 expedition reports
         type: expeditions
         count: 10
       - name: Deep Dive
-        description: Clear a dungeon expedition.
+        description: Clear a dungeon expedition
         type: expeditions
         kind: dungeon
         success: true
       - name: Finders Keepers
-        description: Bring home 3 different trinkets.
+        description: Bring home 5 different trinkets
         type: trinkets
+        count: 5
+      - name: One in a Million
+        description: Find an exotic trinket
+        type: trinkets
+        rarity: exotic
+      - name: Heroes Return
+        description: Clear any Raid expedition
+        type: expeditions
+        kind: raid
+        success: true
+      - name: Undaunted
+        description: Read 15 wiped expedition reports
+        type: expeditions
+        success: false
+        count: 15
+      - name: Well Traveled
+        description: Read 50 expedition reports
+        type: expeditions
+        count: 50
+
+  - id: curator
+    name: Curator
+    title: Collector of Curious
+    color: "#D59DFF"
+    icon: jar
+    objectives:
+      - name: Home Sweet Homes
+        description: Unlock every companion habitat
+        type: habitats
+        count: all
+      - name: Curio Cabinet
+        description: Bring home every trinket
+        type: trinkets
+        count: all
+      - name: Meet the Family
+        description: Unlock every companion
+        type: companions_unlocked
+        count: all
+      - name: A Full Wardrobe
+        description: Unlock every companion skin
+        type: skins
+        count: all
+      - name: Bond of Brothers
+        description: Unlock every companion trait
+        type: traits
+        count: all
+
+  - id: lightling
+    name: Lightlings
+    title: First of the Lightlings
+    color: "#FABC4D"
+    icon: star
+    objectives:
+      - name: The Five Seals
+        description: Complete all other available Seals
+        type: seals
+        seals: [lone-wolf, kindred, wayfinder, curator, veteran]
+      - name: Lifelong Friends
+        description: Get three pairs of companions to Inseparable
+        type: friendship
+        tier: Inseparable
         count: 3
+      - name: Starry Week
+        description: Grant all 7 wishes every day for 7 days in a row
+        type: wish_days
+        per_day: 7
+        in_a_row: true
+        count: 7
+      - name: Full House
+        description: Reach max Bond with every companion
+        type: companions
+        level: 10
+        count: all
+      - name: Run it Back
+        description: Prestige every companion at least once
+        type: companions_prestiged
+        times: 1
+        count: all
+
+  - id: veteran
+    name: Veteran
+    title: The Unbroken
+    color: "#FF8A7A"
+    icon: sword
+    objectives:
+      - name: Every Hall
+        description: Clear every dungeon
+        type: goals
+        kind: dungeon
+        variant: clear
+        count: all
+      - name: Every Relic
+        description: Clear every exotic mission
+        type: goals
+        kind: exotic_mission
+        variant: clear
+        count: all
+      - name: Every Corner
+        description: Clear every Master Lost Sector
+        type: goals
+        kind: lost_sector
+        variant: master
+        count: all
+      - name: The Whole Enchilada
+        description: Finish every campaign mission on Legendary
+        type: goals
+        kind: mission
+        variant: legendary
+        count: all

@@ -4,14 +4,16 @@
 #   Matchmade, pre-Portal hashes, Conquest).
 # legend / solo / solo_flawless: triumphs where Bungie has one, manual check-off
 #   otherwise. Master-difficulty triumphs aren't used (strict tiers).
+#   run: fresh mode (no history) detects solo triumphs from runs instead; Legend can't
+#   tell from a clear's hashes which difficulty it was, so it stays a triumph.
 
 # XP follows the tier ladder in docs/other/balance.md: an exotic mission is medium
 # content (25), Legend or solo is one step (50), solo flawless is two (100).
 variants:
   clear:         { xp: 25 }
   legend:        { xp: 50,  implies: [clear] }
-  solo:          { xp: 50,  implies: [clear] }
-  solo_flawless: { xp: 100, implies: [solo] }
+  solo:          { xp: 50,  implies: [clear], run: { of: clear, solo: true } }
+  solo_flawless: { xp: 100, implies: [solo], run: { of: clear, solo: true, flawless: true } }
 
 exotic_missions:
   - id: zero-hour

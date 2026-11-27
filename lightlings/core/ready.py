@@ -47,7 +47,7 @@ def forget_ready(user_id: str | None = None) -> None:
         _ready.pop(user_id, None)
 
 
-def _lock_for(user_id: str) -> threading.Lock:
+def lock_for(user_id: str) -> threading.Lock:
     with _locks_guard:
         return _locks.setdefault(user_id, threading.Lock())
 
@@ -57,7 +57,7 @@ def ensure_ready(user_id: str, *, rematch: bool = False) -> None:
     # takes effect on restart
     if not rematch and is_ready(user_id):
         return
-    with _lock_for(user_id):
+    with lock_for(user_id):
         if not rematch and is_ready(user_id):
             return  # another thread did it while we waited
         key = _ready_key()
@@ -82,9 +82,9 @@ def ensure_ready(user_id: str, *, rematch: bool = False) -> None:
 def check_content(catalog: Catalog | None = None) -> None:
     # Cross-checks between separately loaded content (trinket sources and seal
     # objectives against the catalog). Runs once per process, warnings only.
-    from .expeditions import get_expedition_rules
+    from .expeditions import expedition_sources, get_expedition_rules
     from .trinkets import check_sources
-    from .triumphs import check_catalog
+    from .triumphs import check_objectives
 
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
@@ -95,7 +95,7 @@ def check_content(catalog: Catalog | None = None) -> None:
             write_catalog(db, catalog or get_catalog())
             db.flush()
             rules = get_expedition_rules()
-            check_sources(db, {t.kind for t in rules.types} if rules else set())
-            check_catalog(db)
+            check_sources(db, expedition_sources(rules))
+            check_objectives(db)
     finally:
         engine.dispose()

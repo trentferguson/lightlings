@@ -71,6 +71,7 @@ export default function CollectionsScreen() {
 
       <ThemedText type="small" themeColor="textMuted" style={styles.hint}>
         Companions find trinkets on expeditions. Tougher destinations turn up rarer ones.
+        Abilities work when the companion displaying the trinket goes along.
       </ThemedText>
     </Screen>
   );

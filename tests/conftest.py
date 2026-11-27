@@ -95,6 +95,30 @@ def _check_schema(migrated_schema) -> None:
         )
 
 
+HOSTED_ENV = {
+    "LL_MODE": "hosted",
+    "LL_BUNGIE_API_KEY": "key",
+    "LL_BUNGIE_CLIENT_ID": "1",
+    "LL_BUNGIE_CLIENT_SECRET": "secret",
+}
+
+
+@pytest.fixture
+def hosted(tmp_path, monkeypatch):
+    # Hosted mode with its data (shared.sqlite, users/) in tmp_path
+    from cryptography.fernet import Fernet
+
+    from lightlings.core.config import reload_config
+
+    monkeypatch.setenv("LL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("LL_TOKEN_KEY", Fernet.generate_key().decode())
+    for name, value in HOSTED_ENV.items():
+        monkeypatch.setenv(name, value)
+    yield reload_config()
+    monkeypatch.undo()
+    reload_config()
+
+
 def link_account(tracking_started_at=None, membership_id=500):
     from datetime import timedelta
 

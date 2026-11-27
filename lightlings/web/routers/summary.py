@@ -12,6 +12,7 @@ from lightlings.core.progress import (
     progress_by_kind,
     recent_feed,
 )
+from lightlings.core.sync import sync_problem
 from lightlings.core.triumphs import current_title
 from lightlings.web.schemas import SeenRequest, SeenResponse, SummaryView
 
@@ -32,6 +33,8 @@ def summary() -> dict:
             "account_name": account.display_name if account else None,
             "last_synced_at": account.last_synced_at if account else None,
             "title": current_title(db),
+            "history_mode": account.history_mode if account else None,
+            "sync_problem": sync_problem(db),
         }
 
 

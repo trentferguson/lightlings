@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .bond import bonds, load_bond_rules, max_bond_cost, run_awards
+from .bond import EquipTimeline, bonds, load_bond_rules, max_bond_cost, run_awards
 from .bounties import bounty_views, load_bounties, week_start
 from .catalog import load_catalog
 from .companion_state import current_state, set_active
@@ -95,7 +95,10 @@ SIM_KINDS = {
 def pick_activity(db: Session, sim: SimKind, rng: random.Random,
                   content_id: str | None = None) -> tuple[str, int]:
     if sim.mode == 82:
-        name = rng.choice(sorted(DUNGEON_ACTIVITIES))
+        if content_id and content_id not in DUNGEON_ACTIVITIES:
+            raise DemoError(f"No demo dungeon named '{content_id}' "
+                            f"(choose from: {', '.join(sorted(DUNGEON_ACTIVITIES))})")
+        name = content_id or rng.choice(sorted(DUNGEON_ACTIVITIES))
         return name, DUNGEON_ACTIVITIES[name]
     if sim.kind is None:
         return "Crucible match", 1_234_567
@@ -114,6 +117,26 @@ def pick_activity(db: Session, sim: SimKind, rng: random.Random,
                         else f"No catalog {sim.kind}/{sim.variant} activities")
     _, name, hashes = rng.choice(rows)
     return name, hashes[0]
+
+
+def sim_activities(db: Session) -> dict[str, list[tuple[str, str]]]:
+    # {kind: [(activity id, name)]} - what `content_id` accepts for each simulate kind
+    options: dict[str, list[tuple[str, str]]] = {}
+    for kind, sim in SIM_KINDS.items():
+        if sim.mode == 82:
+            options[kind] = [(name, name) for name in sorted(DUNGEON_ACTIVITIES)]
+        elif sim.kind is None:
+            options[kind] = []
+        else:
+            rows = (
+                db.query(Content.id, Content.name)
+                .join(Goal, Goal.content_id == Content.id)
+                .filter(Content.kind == sim.kind, Goal.variant == sim.variant,
+                        Goal.verify_method == "activity")
+                .order_by(Content.name)
+            )
+            options[kind] = [(content_id, name) for content_id, name in rows]
+    return options
 
 
 def _next_instance_id(db: Session) -> int:
@@ -176,6 +199,8 @@ def seed_demo(seed: int = 7) -> dict:
             refresh_expires_at=None,
             last_synced_at=now - timedelta(minutes=5),
             tracking_started_at=tracking_start,
+            # Already onboarded: a null mode sends the app to onboarding, whose sync can't run
+            history_mode="full",
         ))
         db.add(Character(character_id=DEMO_CHARACTER_ID, class_type=1, light=280,
                          deleted=False, date_last_played=now, history_backfilled=True))
@@ -276,6 +301,7 @@ def simulate_run(kind: str, *, content_id: str | None = None, solo: bool = True,
                       joined_midway=joined_midway, completed=completed,
                       time_played=played)
         instance_id = run.instance_id
+        _credit_equipped(db, when)
 
     # Like a real sync: turn the new run into completions (unseen, so the app
     # celebrates them)
@@ -290,6 +316,18 @@ def simulate_run(kind: str, *, content_id: str | None = None, solo: bool = True,
         "bond_award": award,
         **demo_summary(),
     }
+
+
+def _credit_equipped(db: Session, when: datetime) -> None:
+    # Bond goes to whoever was equipped when a run *started*, and a simulated run started
+    # minutes ago, so a companion swapped in since would miss out. A blip in the equip
+    # timeline at the run's start credits the current one; every other run keeps its own.
+    timeline = EquipTimeline(db)
+    current, before = timeline.at(utcnow()), timeline.at(when)
+    if current is None or before is None or current == before:
+        return
+    db.add(CompanionEquip(companion_id=current, equipped_at=when))
+    db.add(CompanionEquip(companion_id=before, equipped_at=when + timedelta(microseconds=1)))
 
 
 def return_expeditions() -> int:

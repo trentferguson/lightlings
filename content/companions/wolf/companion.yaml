@@ -1,0 +1,89 @@
+# Wolf - a dramatic "lone" wolf who secretly loves running with the pack.
+
+# Art Credit - Mayerlin Guzman (@LuluGumdrops)
+
+name: Wolf
+unlock_level: 40
+frame_size: [64, 64]
+# Breathes for a while, then two quick tail flicks:
+#   rest, bob, rest, bob, | tail half up, up, half up, rest, half up, up, half up | blink
+frames: [idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, blink]
+idle_ms: [1100, 1100, 1100, 1100, 90, 110, 90, 90, 90, 110, 90]
+
+specialty: [solo-op]
+
+traits:
+  - id: pack-hunter
+    name: Pack hunter
+    description: Extra Bond from runs with a fireteam
+    loves: Fireteam runs
+    icon: paw
+    hook: run
+    when: { solo: false }
+    effect: { bond_multiplier: 1.2 }
+    lines:
+      - "I walk alone. ...But {activity} with the pack WAS good."
+      - "The pack hunted {activity} together. I didn't hate it."
+      - "*howls* For the PACK! ...Don't tell anyone I said that."
+
+  - id: long-hunt
+    name: The long hunt
+    description: Extra Bond from runs over 40 minutes
+    min_bond: 5
+    hook: run
+    when: { over_minutes: 40 }
+    effect: { bond_multiplier: 1.2 }
+    lines:
+      - "{activity} took ages. As all true hunts should."
+      - "A long hunt in {activity}. The wolf endures."
+      - "Hours in {activity}. My legend grows. Also my hunger."
+
+  # In your own time zone (LL_TIMEZONE)
+  - id: howl-at-the-moon
+    name: Howl at the moon
+    description: Extra Bond from runs started between midnight and 4am
+    min_bond: 10
+    hook: run
+    when: { hour: [0, 4] }
+    effect: { bond_multiplier: 1.25 }
+    lines:
+      - "AWOOOOO! {activity} under the moon. Perfect."
+      - "Midnight. {activity}. The moon watched us. *howls*"
+      - "The night belongs to us. And to {activity}, apparently."
+
+# Personality: brooding, dramatic, insists he walks alone - and is a big softie who
+# very much wants you (and the pack) to come along.
+lines:
+  completion:
+    - "{goal} on {activity}. The legend of the lone wolf grows."
+    - "{goal}! *dramatic howl* ...I mean. Nice work."
+  personal_best:
+    - "A new best on {activity}. Swift as the wind. Like me."
+    - "At least you didn't slow me down...this time."
+  solo_deathless:
+    - "Alone. Unbroken. {activity} feared us both."
+  solo:
+    - "Just us in {activity}. Two lone wolves. Is that a pack? No."
+  deathless:
+    - "Not a scratch in {activity}. The hunter is never hunted."
+  run:
+    - "{activity}. Another chapter in my tragic saga."
+    - "We survived {activity}. The wolf always survives."
+  wish_ready:
+    - "My wish came true. I pretend not to care. I care."
+    - "Grant my wish- or don't. I need no one."
+  friend_away:
+    - "{friend} is gone. Good. Peace and quiet. ...When are they back?"
+  idle:
+    - "I walk alone. ...You're coming too, right?"
+    - "*stares dramatically into the distance*"
+    - "The wind carries the scent of adventure. And snacks."
+    - "Some say I have no friends. Some are wrong. Probably."
+    - "I've been brooding for an hour. It went well."
+  pet:
+    - "I am a fearsome hunter. ...Okay, one more pat."
+    - "*tail betrays him completely*"
+    - "Fine. You may scratch behind the ears. Only the left one."
+  asleep:
+    - "Zzz... *tiny sleepy howl*... awoo..."
+    - "The lone wolf... rests... alone... (stay)... zzz"

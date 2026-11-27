@@ -32,6 +32,7 @@ from lightlings.core.config import AppConfig
 from lightlings.core.db import (
     ActivityRun,
     BountyClaim,
+    BungieAccount,
     Character,
     CompanionEquip,
     Expedition,
@@ -148,6 +149,17 @@ def test_personal_bests_count_runs_from_before_tracking():
     assert [first.instance_id, slower.instance_id, faster.instance_id] == [1, 2, 3]
     assert labels(first) == ["First this week"]
     assert slower.modifiers == [] and slower.xp == 20
+    assert labels(faster) == ["Personal best"]
+
+
+def test_fresh_mode_personal_bests_start_at_tracking():
+    with session_scope() as db:
+        db.get(BungieAccount, 1).history_mode = "fresh"
+    run(0, TRACKING_STARTED - timedelta(days=1), players=3, deaths=2, played=500)
+    run(1, DURING, players=3, deaths=2, played=600)
+    run(2, DURING + timedelta(hours=1), players=3, deaths=2, played=550)
+    first, faster = awards()
+    assert labels(first) == ["First this week"]
     assert labels(faster) == ["Personal best"]
 
 
@@ -401,6 +413,7 @@ def test_bad_traits_are_rejected():
     for fields, problem in [
         ({"hook": "lunch", "when": {"solo": True}}, "unknown hook"),
         ({"when": {"sollo": True}}, "unknown condition 'sollo'"),
+        ({"icon": "teapot"}, "unknown icon 'teapot'"),
         ({"when": {"solo": "yes"}}, "condition 'solo' expects true or false"),
         ({"when": {"hour": [22]}}, r"condition 'hour' expects \[start, end\]"),
         ({"when": {"weekday": ["funday"]}}, "unknown days"),
@@ -432,10 +445,14 @@ def test_shipped_companions_traits_and_specialties():
         signature = companion.traits[0]
         assert signature.loves and signature.min_bond == 1, f"{companion.id}'s first trait"
         assert companion.loves == signature.loves
+        assert signature.icon, f"{companion.id}'s signature trait needs an icon"
         assert all(set(t.categories()) <= categories for t in companion.traits)
         if companion.specialty != "any":
             assert set(companion.specialty) <= categories
-        assert companion.lines.get("perk"), f"{companion.id} has no perk lines"
+        # Every trait needs something to say when it fires: its own lines or the shared pool
+        assert companion.lines.get("perk") or all(t.lines for t in companion.traits), (
+            f"{companion.id} needs perk lines, or lines on every trait"
+        )
 
     # Specialty is its own field, not derived from traits
     types = {t.kind: t for t in load_expeditions(

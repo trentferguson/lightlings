@@ -79,6 +79,7 @@ class TitleView(BaseModel):
     title: str
     color: str
     icon: str
+    art: list[str]
 
 
 class SummaryView(BaseModel):
@@ -91,6 +92,11 @@ class SummaryView(BaseModel):
     account_name: str | None
     last_synced_at: UtcDatetime | None
     title: TitleView | None = None
+    # "full" | "fresh"; null until chosen in onboarding
+    history_mode: str | None = None
+    # Why the last sync failed, for a banner on Home: "reauth" (sign in to Bungie again),
+    # "maintenance" or "bungie" (not answering). Null once a sync works.
+    sync_problem: str | None = None
 
 
 class SeenRequest(BaseModel):
@@ -231,6 +237,8 @@ class ExpeditionOffer(BaseModel):
     kind: str
     type_name: str
     fireteam: int
+    # The bonus for each team size (index 0 = one companion), before the Bond weight
+    fireteam_bonus: list[float] = []
     hours: float
     base_success: float
     # Per companion, on success
@@ -241,17 +249,76 @@ class ExpeditionOffer(BaseModel):
     sent: bool
 
 
+class RaidEncounterPreview(BaseModel):
+    # None for a boss nobody has reached yet - the app shows "???"
+    name: str | None
+    boss: bool
+
+
+class RaidLastTime(BaseModel):
+    # How the latest earlier try at this raid went
+    cleared: int
+    total: int
+    wiped_at: str | None
+    # How many tries they gave it before giving up
+    wiped_attempts: int | None = None
+
+
+class RaidOffer(ExpeditionOffer):
+    encounters: list[RaidEncounterPreview]
+    last_time: RaidLastTime | None
+    # The best odds anyone on the bench could get; None once it's sent
+    best_chance: float | None
+
+
+class RaidView(BaseModel):
+    # locked (below unlock_level) | open | sent
+    status: str
+    unlock_level: int
+    week_start: UtcDatetime
+    week_end: UtcDatetime
+    # None while locked
+    offer: RaidOffer | None
+    # This week's raid expedition once sent; result is cleared | wiped once it's back
+    expedition_id: int | None
+    result: str | None
+    # Encounters cleared this week, once it's back
+    cleared: int | None = None
+
+
+class RaidEncounterPlayed(BaseModel):
+    name: str
+    boss: bool
+    # cleared | wiped
+    result: str
+    # Tries it took, or wipes before they gave up
+    attempts: int
+    # Only the encounter that decided it (the wipe, or the last on a clear) has one
+    line: str | None
+
+
+class RaidProgress(BaseModel):
+    # Encounters in the raid, and how many they got through
+    total: int
+    cleared: int
+    # Only the ones they reached
+    encounters: list[RaidEncounterPlayed]
+
+
 class TrinketAbilityView(BaseModel):
     # An expedition bonus that works while someone on the fireteam displays it
     name: str
     description: str
-    # success | loot_chance | rarity_boost | faster (core/trinkets.py)
+    # EFFECT_KINDS in core/trinkets.py
     effect: str
-    value: float
-    # Ready to show: "+3%", "×1.2", "-25%"
+    # A number, true for the on/off effects, a rarity for rarity_floor
+    value: float | bool | str
+    # Ready to show: "+3%", "×1.2", "-25%", "No repeats", "up to +8%"
     value_label: str
     # Expedition kinds it works on; empty = every one
     kinds: list[str]
+    # When it works ("Fri–Mon", "Alone", "+2% per teammate"); None = always
+    condition: str | None = None
 
 
 class TrinketView(BaseModel):
@@ -277,6 +344,10 @@ class CarriedTrinketView(BaseModel):
     rarity_name: str
     color: str
     ability: TrinketAbilityView
+    # Its conditions hold for this fireteam; an inactive one adds nothing
+    active: bool = True
+    # What it adds on this trip
+    value_label: str
 
 
 class ExpeditionLootView(BaseModel):
@@ -311,6 +382,8 @@ class ExpeditionView(BaseModel):
     report: list[str] | None
     # None until they're back, or if they found nothing
     loot: ExpeditionLootView | None = None
+    # Raids only, once they're back
+    raid: RaidProgress | None = None
 
 
 class FriendshipView(BaseModel):
@@ -325,6 +398,8 @@ class FriendshipView(BaseModel):
     # The next tier and the trips it needs, or None at the top
     next_tier: str | None
     next_at: int | None
+    # Previews only: False when this pair's bonus doesn't count (only the strongest few do)
+    counts: bool = True
 
 
 class ExpeditionsView(BaseModel):
@@ -334,6 +409,8 @@ class ExpeditionsView(BaseModel):
     # Out, or back and waiting to be collected
     expeditions: list[ExpeditionView]
     friendships: list[FriendshipView] = []
+    # This week's raid; None when no raids are set up
+    raid: RaidView | None = None
 
 
 class ExpeditionFireteam(BaseModel):
@@ -341,10 +418,12 @@ class ExpeditionFireteam(BaseModel):
 
 
 class ChancePart(BaseModel):
-    # base, fireteam, bond, specialty, friends, trinkets, or cap (negative: the total was
-    # over the cap)
+    # base, fireteam, specialty, friends, trinkets, or cap (negative: the total was over
+    # the cap)
     kind: str
     amount: float
+    # fireteam only: the team's average best Bond level, which scaled it
+    avg_bond: float | None = None
 
 
 class ExpeditionPreview(BaseModel):
@@ -369,6 +448,8 @@ class ExpeditionCollectResponse(BaseModel):
     bond_before: dict[str, BondInfoView]
     bond_after: dict[str, BondInfoView]
     friendship_ups: list[FriendshipView] = []
+    # Shown in the report and already marked seen, so no popup follows
+    bond_ups: list[BondUp] = []
 
 
 class ReadyBounty(BaseModel):
@@ -407,6 +488,7 @@ class SealCompleted(BaseModel):
     title: str
     color: str
     icon: str
+    art: list[str]
 
 
 class CelebrationsView(BaseModel):
@@ -433,6 +515,15 @@ class SyncRunView(BaseModel):
     records_newly_completed: int
     activities_added: int
     pgcrs_fetched: int
+    completions_added: int
+    # bungie_reauth_required, bungie_error or error, when status is "error"
+    error_code: str | None
+
+
+class SyncStartView(BaseModel):
+    # False: the run is one already in progress, or one that finished a moment ago
+    started: bool
+    run: SyncRunView
 
 
 class RarityView(BaseModel):
@@ -477,6 +568,7 @@ class SealView(BaseModel):
     title: str
     color: str
     icon: str
+    art: list[str]
     objectives: list[SealObjectiveView]
     completed: int
     total: int
@@ -486,3 +578,24 @@ class SealView(BaseModel):
 class TriumphsView(BaseModel):
     seals: list[SealView]
     title: TitleView | None
+
+
+class HistoryStart(BaseModel):
+    level: int
+    completions: int
+    companions: int
+    habitats: int
+
+
+class HistoryView(BaseModel):
+    mode: str | None
+    # What each choice gives you right now (null when asked for without it)
+    preview: dict[str, HistoryStart] | None
+
+
+class AccountView(BaseModel):
+    display_name: str | None
+    # "Steam", "PlayStation"... (the platform Bungie lists the Destiny account under)
+    platform: str | None
+    # Runs from before this don't earn Bond
+    tracking_started_at: UtcDatetime | None

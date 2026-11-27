@@ -61,7 +61,7 @@ export default function SealScreen() {
                 experimental_backgroundImage: `radial-gradient(circle at 50% 30%, ${seal.color}38 0%, ${seal.color}00 65%)`,
               },
             ]}>
-            <SealEmblem icon={seal.icon} color={seal.color} size={112} dim={!seal.complete} />
+            <SealEmblem art={seal.art} color={seal.color} size={112} dim={!seal.complete} />
             <ThemedText type="subtitle" style={styles.center}>
               {seal.name}
             </ThemedText>

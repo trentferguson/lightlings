@@ -1,0 +1,61 @@
+seals:
+  - id: lone-wolf
+    name: Lone Wolf
+    title: Lone Wolf
+    color: "#82DBFF"
+    icon: moon
+    objectives:
+      - name: Alone in the Dark
+        description: Clear any dungeon solo.
+        type: goals
+        kind: dungeon
+        variant: solo
+      - name: Flawless Alone
+        description: Clear any dungeon solo without dying.
+        type: goals
+        kind: dungeon
+        variant: solo_flawless
+      - name: Master of None
+        description: Solo flawless 3 different Master lost sectors.
+        type: goals
+        kind: lost_sector
+        variant: master_solo_flawless
+        count: 3
+
+  - id: kindred
+    name: Kindred
+    title: Kindred
+    color: "#FF8FB1"
+    icon: heart
+    objectives:
+      - name: Inseparable
+        description: Reach max Bond with any companion.
+        type: bond
+        level: 10
+      - name: Second Wind
+        description: Prestige a companion.
+        type: prestige
+      - name: Wishkeeper
+        description: Grant 25 wishes.
+        type: wishes
+        count: 25
+
+  - id: wayfinder
+    name: Wayfinder
+    title: Wayfinder
+    color: "#7BC866"
+    icon: flag
+    objectives:
+      - name: Off They Go
+        description: Read 10 expedition reports.
+        type: expeditions
+        count: 10
+      - name: Deep Dive
+        description: Clear a dungeon expedition.
+        type: expeditions
+        kind: dungeon
+        success: true
+      - name: Finders Keepers
+        description: Bring home 3 different trinkets.
+        type: trinkets
+        count: 3

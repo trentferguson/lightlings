@@ -8,3 +8,5 @@ tests/
 htmlcov/
 .coverage
 .pytest_cache/
+deploy/
+site/

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 import string
@@ -25,12 +27,11 @@ TRANSPARENT = "."
 # Frames with special meaning to the app. It also knows the optional blink and hop,
 # and the mood poses sleep / happy.
 REQUIRED_FRAMES = {"idle"}
+DEFAULT_IDLE_MS = 550
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
 
-# What companions can say, and the {placeholders} each kind of line may use. The app
-# picks which event applies (app/src/lib/companion-chatter.ts); this just checks the
-# YAML so typos fail at startup.
+# What companions can say, and the {placeholders} each kind of line may use
 LINE_EVENTS: dict[str, set[str]] = {
     "completion": {"activity", "goal"},
     "personal_best": {"activity"},
@@ -38,8 +39,6 @@ LINE_EVENTS: dict[str, set[str]] = {
     "solo": {"activity"},
     "deathless": {"activity"},
     "run": {"activity"},
-    # A run one of its traits boosted - outranks solo/deathless. (Still called "perk",
-    # from before traits.)
     "perk": {"activity"},
     "wish_ready": set(),
     # {friend} is its closest expedition friend, who's out on one right now
@@ -48,6 +47,8 @@ LINE_EVENTS: dict[str, set[str]] = {
     "pet": set(),
     # Tapped while asleep (midnight - 6am)
     "asleep": set(),
+    # Said from the corner of the Settings page
+    "settings": set(),
 }
 
 
@@ -91,10 +92,10 @@ class CompanionDef(BaseModel):
     unlock_level: int = 1
     frame_size: tuple[int, int]
     frames: list[str]
+    # How long each idle frame shows, in ms: one number for all of them, or a list with one perframe
+    idle_ms: int | list[int] = DEFAULT_IDLE_MS
     variants: list[VariantDef] = []
     traits: list[TraitDef] = []
-    # Expedition home turf: Bond categories (bond.yaml), or "any" for an all-rounder.
-    # Missing = none.
     specialty: list[str] | Literal["any"] = []
     # Personality lines, mixed in with the shared ones in lines.yaml
     lines: dict[str, list[str]] = {}
@@ -107,7 +108,17 @@ class CompanionDef(BaseModel):
     @field_validator("traits")
     @classmethod
     def _check_traits(cls, traits: list[TraitDef]) -> list[TraitDef]:
+        for trait in traits:
+            _validate_lines({"perk": trait.lines})
         return check_unique_ids(traits)
+
+    @field_validator("idle_ms")
+    @classmethod
+    def _check_idle_ms(cls, idle_ms: int | list[int]) -> int | list[int]:
+        values = [idle_ms] if isinstance(idle_ms, int) else idle_ms
+        if not values or not all(80 <= ms <= 5000 for ms in values):
+            raise ValueError("idle_ms must be between 80 and 5000 (ms)")
+        return idle_ms
 
 
 @dataclass
@@ -120,6 +131,7 @@ class Companion:
     palette: list[str]
     # [{"name": "idle", "rows": ["..01..", ...]}, ...] in sheet order
     frames: list[dict]
+    idle_ms: int | list[int] = DEFAULT_IDLE_MS
     variants: list[VariantDef] = field(default_factory=list)
     lines: dict[str, list[str]] = field(default_factory=dict)
     traits: list[TraitDef] = field(default_factory=list)
@@ -141,8 +153,6 @@ def get_companions_dir() -> Path:
 
 
 def load_shared_lines(folder: Path) -> dict[str, list[str]]:
-    # Lines every companion can say. A broken file is logged and ignored, so companions
-    # still load - they just have less to say.
     path = folder / "lines.yaml"
     if not path.exists():
         return {}
@@ -166,8 +176,6 @@ def _merge_lines(shared: dict[str, list[str]], own: dict[str, list[str]]) -> dic
 def encode_frames(
     image: Image.Image, w: int, h: int, count: int, label: str
 ) -> tuple[list[str], list[list[str]]]:
-    # A horizontal strip of `count` w x h frames -> one shared palette and each frame as
-    # rows of index characters (what the app's PixelSprite draws). Trinkets use it too.
     pixels = image.load()
     palette: list[str] = []
     index_of: dict[str, str] = {}
@@ -204,6 +212,12 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
     missing = REQUIRED_FRAMES - set(config.frames)
     if missing:
         raise ValueError(f"{folder.name}: frames must include {sorted(missing)}")
+    idle_count = config.frames.count("idle")
+    if isinstance(config.idle_ms, list) and len(config.idle_ms) != idle_count:
+        raise ValueError(
+            f"{folder.name}: idle_ms lists {len(config.idle_ms)} durations but there are "
+            f"{idle_count} idle frames"
+        )
 
     w, h = config.frame_size
     image = Image.open(sheet_path).convert("RGBA")
@@ -220,8 +234,7 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
         for name, rows in zip(config.frames, frame_rows, strict=True)
     ]
 
-    # Catch typos in variant color maps - a color the sprite doesn't use would silently
-    # do nothing
+    # Catch typos in variant color maps
     for variant in config.variants:
         unused = set(variant.colors) - set(palette)
         if unused:
@@ -238,6 +251,7 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
         height=h,
         palette=palette,
         frames=frames,
+        idle_ms=config.idle_ms,
         variants=config.variants,
         lines=_merge_lines(shared_lines or {}, config.lines),
         traits=config.traits,
@@ -246,12 +260,29 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
 
 
 _companions: list[Companion] = []
+# Changes whenever any sprite or line does, so the app knows its downloaded copy is stale
+_assets_version = ""
+
+
+def assets_view(companion: Companion) -> dict:
+    # What only changes with the content: the sprite and the speech lines (~95% of a
+    # companion's API view), so the app downloads them once per version
+    return {
+        "width": companion.width,
+        "height": companion.height,
+        "palette": companion.palette,
+        "frames": companion.frames,
+        "idle_ms": companion.idle_ms,
+        "lines": companion.lines,
+    }
+
+
+def assets_version() -> str:
+    return _assets_version
 
 
 def load_companions(folder: Path | None = None) -> list[Companion]:
-    # One bad companion folder is logged and skipped rather than taking the app down -
-    # it's hand-made art, so mistakes are expected
-    global _companions
+    global _companions, _assets_version
     folder = folder or get_companions_dir()
     shared_lines = load_shared_lines(folder)
     loaded = []
@@ -261,6 +292,8 @@ def load_companions(folder: Path | None = None) -> list[Companion]:
         except Exception as exc:
             logger.error("Skipping companion '%s': %s", sub.name, exc)
     _companions = sorted(loaded, key=lambda c: (c.unlock_level, c.name))
+    assets = json.dumps({c.id: assets_view(c) for c in _companions}, sort_keys=True)
+    _assets_version = hashlib.sha256(assets.encode()).hexdigest()[:16]
     logger.info("Companions loaded: %s", ", ".join(c.id for c in _companions) or "none")
     return _companions
 
@@ -290,8 +323,6 @@ class RenameError(Exception):
 
 
 def set_name(companion: Companion, name: str | None) -> str:
-    # None, blank or the species name itself all mean "back to the default". Returns the
-    # name it goes by now.
     cleaned = " ".join((name or "").split())
     if len(cleaned) > MAX_NAME_LENGTH:
         raise RenameError(f"Names can be up to {MAX_NAME_LENGTH} characters")

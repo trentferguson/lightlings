@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from urllib.parse import urlencode
 import requests
 
 from ..db.base import utcnow
+from .rate_limit import TokenBucket
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,39 @@ AUTH_ERROR_STATUSES = {
 TOKEN_EXPIRY_MARGIN = timedelta(seconds=60)
 
 MAX_RETRIES = 3
+
+# Requests per second across every user (LL_BUNGIE_RATE). Bungie's limit is per API key.
+DEFAULT_RATE = 10.0
+
+_bucket: TokenBucket | None = None
+# One connection pool per API key, shared by every user's client. Safe: the key is the
+# only session-wide header, and each request carries its own bearer token.
+_sessions: dict[str, requests.Session] = {}
+_shared_guard = threading.Lock()
+
+
+def configure_rate_limit(rate: float) -> None:
+    global _bucket
+    with _shared_guard:
+        _bucket = TokenBucket(rate)
+
+
+def _rate_limit() -> TokenBucket:
+    global _bucket
+    with _shared_guard:
+        if _bucket is None:
+            _bucket = TokenBucket(DEFAULT_RATE)
+        return _bucket
+
+
+def _shared_session(api_key: str) -> requests.Session:
+    with _shared_guard:
+        session = _sessions.get(api_key)
+        if session is None:
+            session = requests.Session()
+            session.headers["X-API-Key"] = api_key
+            _sessions[api_key] = session
+        return session
 
 # Bungie-side outages worth retrying, including Cloudflare's 52x origin errors
 RETRYABLE_STATUS_CODES = {502, 503, 504, 520, 521, 522, 523, 524}
@@ -106,12 +141,14 @@ class BungieClient:
         cfg: BungieConfig,
         token_store: TokenStore | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        background: bool = False,
     ) -> None:
         self.cfg = cfg
         self.token_store = token_store
         self._sleep = sleep
-        self.session = requests.Session()
-        self.session.headers["X-API-Key"] = cfg.api_key
+        # Scheduled syncs yield to ones a player is waiting on
+        self.background = background
+        self.session = _shared_session(cfg.api_key)
 
     def authorize_url(self, state: str) -> str:
         params = {"client_id": self.cfg.client_id, "response_type": "code", "state": state}
@@ -131,6 +168,7 @@ class BungieClient:
         else:
             data = {**data, "client_id": self.cfg.client_id}
 
+        _rate_limit().take(self.background)
         resp = self.session.post(f"{API_ROOT}/App/OAuth/Token/", data=data, auth=auth, timeout=30)
         if resp.status_code != 200:
             # OAuth errors are {"error", "error_description"}, not Bungie's usual envelope
@@ -146,18 +184,13 @@ class BungieClient:
     def access_token(self) -> str:
         tokens = self.token_store.load() if self.token_store else None
         if tokens is None:
-            raise BungieAuthError(
-                "No Bungie account linked. Run: python -m lightlings auth"
-            )
+            raise BungieAuthError("No Bungie account linked")
 
         if tokens.access_valid:
             return tokens.access_token
 
         if not tokens.refresh_valid:
-            raise BungieAuthError(
-                "Bungie tokens expired and can't be refreshed. "
-                "Run: python -m lightlings auth"
-            )
+            raise BungieAuthError("Bungie tokens expired and can't be refreshed")
 
         logger.info("Refreshing Bungie access token")
         refreshed = self.refresh(tokens.refresh_token)
@@ -176,6 +209,7 @@ class BungieClient:
             headers["Authorization"] = f"Bearer {token or self.access_token()}"
 
         for attempt in range(1, MAX_RETRIES + 1):
+            _rate_limit().take(self.background)
             try:
                 resp = self.session.get(url, params=params, headers=headers, timeout=30)
             except (requests.ConnectionError, requests.Timeout) as exc:

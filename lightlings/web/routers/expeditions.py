@@ -5,6 +5,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException
 
 from lightlings.core.bond import bonds
+from lightlings.core.celebrations import settle_report_bond_ups
 from lightlings.core.db import session_scope, utcnow
 from lightlings.core.expeditions import (
     ExpeditionError,
@@ -79,9 +80,13 @@ def collect_report(expedition_id: int) -> dict:
         trips_after = shared_trips(db)
         view = expedition_view(db, expedition, tracked_run_times(db), now)
         ids = expedition.companion_ids
-        return {
+        result = {
             "expedition": view,
             "bond_before": {cid: asdict(before[cid]) for cid in ids if cid in before},
             "bond_after": {cid: asdict(after[cid]) for cid in ids if cid in after},
             "friendship_ups": friendship_ups(ids, trips_before, trips_after),
         }
+    # Once the collect is committed: the seen markers are written in a session of their own
+    with session_scope() as db:
+        result["bond_ups"] = settle_report_bond_ups(db, ids, before)
+    return result

@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, utcnow
+from .crypto import EncryptedText
 
 # Catalog: what exists to do. Loaded from content/*.yaml, never edited at runtime.
 
@@ -72,6 +73,9 @@ class Goal(Base):
     verify_method: Mapped[str | None] = mapped_column(String, nullable=True)
     record_hash: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     activity_hashes: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    # A triumph can't be earned twice, so in fresh mode a triumph goal is also detected
+    # from runs: {"hashes": [...], "solo": bool, "flawless": bool} (`run:` in the YAML)
+    run_check: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     content: Mapped[Content] = relationship(back_populates="goals")
 
@@ -169,6 +173,11 @@ class Expedition(Base):
     # no drop. The rarity is kept so the engram's color shows before the reveal.
     # none_as_null makes "no drop" SQL NULL, so `loot IS NOT NULL` works.
     loot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # Raids only: how far they got, rolled at send - {"total", "cleared", "encounters":
+    # [{"name", "boss", "result", "attempts", "line"}]} for each encounter they reached
+    raid: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # A comms_relay trinket's multiplier on the speed-up per run, fixed at send; None = 1
+    speedup: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class CompanionPrestige(Base):
@@ -239,15 +248,23 @@ class BungieAccount(Base):
     destiny_membership_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    access_token: Mapped[str] = mapped_column(Text, nullable=False)
+    # Encrypted when LL_TOKEN_KEY is set; None when it can't be decrypted
+    access_token: Mapped[str] = mapped_column(EncryptedText, nullable=False)
     access_expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     # Only Confidential Bungie apps get refresh tokens
-    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refresh_token: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # First sync time - anything completed earlier is "before tracking"
     tracking_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Hosted: signed in and Bungie now reports a different Destiny membership (e.g. a
+    # cross-save switch). Sync keeps using the current one until the player chooses.
+    pending_destiny_membership_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    pending_membership_type: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # "full" (history counts) or "fresh" (only what's done after tracking started); None
+    # until the player chooses, which counts as full
+    history_mode: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utcnow
     )
@@ -343,3 +360,9 @@ class SyncRun(Base):
     records_newly_completed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     activities_added: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     pgcrs_fetched: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Goals the matcher newly completed (records_newly_completed counts raw triumphs)
+    completions_added: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # For the app: bungie_reauth_required, bungie_maintenance, bungie_error or error
+    error_code: Mapped[str | None] = mapped_column(String, nullable=True)

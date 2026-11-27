@@ -3,9 +3,11 @@ from __future__ import annotations
 import logging
 import random
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 from PIL import Image
@@ -17,6 +19,7 @@ from .catalog import get_content_dir
 from .companions import display_names, encode_frames
 from .db import Content, Expedition
 from .db.preferences import get_preference, set_preference
+from .traits import WEEKDAYS, _bool, _count, _hours, _in_hours, _weekdays
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +59,9 @@ class RarityDef(BaseModel):
 # odds, loot and trip length are rolled and stored, so swapping trinkets later never
 # rewrites an expedition. Abilities never touch Bond, which is derived from history.
 
-# effect -> rarity -> allowed range. The loader only checks that the effect exists;
-# tests/test_pricing.py holds shipped trinkets to the ranges.
+# Numeric effects: effect -> rarity -> allowed range. The loader only checks that the
+# effect exists; tests/test_pricing.py holds shipped trinkets to the ranges
+# (ability_range, which also allows conditional abilities more).
 ABILITY_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     # Added to the success chance (the overall cap still applies)
     "success": {"rare": (0.02, 0.03), "legendary": (0.04, 0.05), "exotic": (0.06, 0.08)},
@@ -66,7 +70,121 @@ ABILITY_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "rarity_boost": {"rare": (0.1, 0.15), "legendary": (0.15, 0.25), "exotic": (0.25, 0.35)},
     # Shortens the trip by this share
     "faster": {"rare": (0.1, 0.1), "legendary": (0.15, 0.15), "exotic": (0.2, 0.25)},
+    # A wipe's drop chance is multiplied by this instead of loot.failure_chance. Raid
+    # wipes never drop, so it does nothing there.
+    "salvage": {"rare": (0.5, 0.5), "legendary": (0.65, 0.65), "exotic": (1.0, 1.0)},
+    # Each run played while they're out cuts this many times run_speedup_minutes
+    "comms_relay": {"rare": (1.5, 1.5), "legendary": (2.0, 2.0), "exotic": (2.5, 3.0)},
+    # Rewind: a failed roll gets a second try at this share of the odds. Worth
+    # (1 - p) x p x value, so at 0.4 it peaks at +10% for a 50/50 trip.
+    "second_chance": {"exotic": (0.3, 0.4)},
 }
+
+# On/off effects (`effect: { new_stock: true }`) -> the rarities allowed them
+FLAG_EFFECTS: dict[str, tuple[str, ...]] = {
+    # A duplicate find becomes an unfound trinket of the same rarity, if one can drop there
+    "new_stock": ("rare", "legendary", "exotic"),
+    # The carrier counts as a specialist (odds, rarity, finder, report line)
+    "honorary_specialist": ("exotic",),
+    # Pairs that include the carrier count one friendship tier higher, for the odds
+    "friendship_bracelet": ("legendary", "exotic"),
+    # The strongest other trinket on the fireteam counts twice (ECHOABLE effects only)
+    "echo": ("exotic",),
+}
+
+# rarity_floor's value is a rarity: anything found is at least that. Stops at uncommon,
+# since a rare floor would make most drops rare (use rarity_boost for that).
+RARITY_FLOOR: dict[str, tuple[str, ...]] = {"rare": ("uncommon",), "legendary": ("uncommon",)}
+
+# An ability with `when:` only works some of the time, so it may reach the next rarity's
+# ceiling (the traits' OCCASIONAL_BOND rule)
+CONDITIONAL_CEILING: dict[str, dict[str, float]] = {
+    "success": {"rare": 0.05, "legendary": 0.08, "exotic": 0.10},
+    "loot_chance": {"rare": 1.25, "legendary": 1.35, "exotic": 1.45},
+    "rarity_boost": {"rare": 0.25, "legendary": 0.35, "exotic": 0.45},
+    "faster": {"rare": 0.15, "legendary": 0.25, "exotic": 0.30},
+}
+
+STACKABLE = ("success", "loot_chance", "rarity_boost", "faster")
+# What an echo can repeat: the bonuses that add up or multiply. The best-one-counts
+# effects (salvage, comms relay, the on/off ones) would gain nothing from a second copy.
+ECHOABLE = STACKABLE
+EFFECT_KINDS = (*ABILITY_EFFECTS, *FLAG_EFFECTS, "rarity_floor")
+
+WEEKEND = ("fri", "sat", "sun", "mon")
+
+
+@dataclass(frozen=True)
+class TripContext:
+    # What an ability's `when` and `stacks` can look at: one carrier on one expedition,
+    # as of sending. Everything here is known then, so the outcome can be stored.
+    team_size: int
+    # By its own specialty (an honorary specialist doesn't count)
+    specialist: bool
+    # Has a friendship tier with someone else on the fireteam
+    with_friend: bool
+    # Best Bond level ever, so prestiging never weakens a trinket
+    carrier_bond: int
+    # The last report you collected was a wipe. Only collected ones: an expedition still
+    # out has a secret outcome, and the send screen's odds would give it away.
+    after_wipe: bool
+    # Send time in the player's time zone (LL_TIMEZONE)
+    local_time: datetime
+
+
+@dataclass(frozen=True)
+class TripCondition:
+    parse: Callable[[Any], Any]
+    check: Callable[[TripContext, Any], bool]
+    label: Callable[[Any], str]
+
+
+def _hour_label(hour: int) -> str:
+    hour %= 24
+    return f"{hour % 12 or 12}{'am' if hour < 12 else 'pm'}"
+
+
+TRIP_CONDITIONS: dict[str, TripCondition] = {
+    "alone": TripCondition(_bool, lambda ctx, v: (ctx.team_size == 1) == v,
+                           lambda v: "Alone" if v else "With company"),
+    "fireteam_size": TripCondition(_count, lambda ctx, v: ctx.team_size >= v,
+                                   lambda v: f"Teams of {v}+"),
+    "specialist": TripCondition(_bool, lambda ctx, v: ctx.specialist == v,
+                                lambda v: "As a specialist" if v else "Off-specialty"),
+    "with_friend": TripCondition(_bool, lambda ctx, v: ctx.with_friend == v,
+                                 lambda v: "With a friend" if v else "Without friends"),
+    "after_wipe": TripCondition(_bool, lambda ctx, v: ctx.after_wipe == v,
+                                lambda v: "After a wipe" if v else "After a clear"),
+    "weekend": TripCondition(
+        _bool, lambda ctx, v: (WEEKDAYS[ctx.local_time.weekday()] in WEEKEND) == v,
+        lambda v: "Fri–Mon" if v else "Tue–Thu",
+    ),
+    "weekday": TripCondition(
+        _weekdays, lambda ctx, v: WEEKDAYS[ctx.local_time.weekday()] in v,
+        lambda v: ", ".join(d.title() for d in v),
+    ),
+    "hour": TripCondition(_hours, lambda ctx, v: _in_hours(ctx.local_time.hour, v),
+                          lambda v: f"{_hour_label(v[0])}–{_hour_label(v[1])}"),
+}
+
+# What a growing ability counts (stacks.per), and how the app says it
+TRIP_COUNTS: dict[str, tuple[Callable[[TripContext], int], str]] = {
+    "teammates": (lambda ctx: ctx.team_size - 1, "teammate"),
+    "carrier_bond": (lambda ctx: ctx.carrier_bond, "Bond level"),
+}
+
+
+class AbilityStacksDef(BaseModel):
+    # The value applies once per count, up to `max` in total
+    per: str
+    max: float
+
+    @field_validator("per")
+    @classmethod
+    def _known_count(cls, per: str) -> str:
+        if per not in TRIP_COUNTS:
+            raise ValueError(f"stacks.per '{per}' isn't a count (use: {', '.join(TRIP_COUNTS)})")
+        return per
 
 
 class AbilityDef(BaseModel):
@@ -74,23 +192,61 @@ class AbilityDef(BaseModel):
     description: str
     # Only on these expedition kinds (expeditions.yaml types); empty = every one
     kinds: list[str] = []
-    effect: dict[str, float]
+    # A number for most effects, true for the on/off ones, a rarity for rarity_floor
+    effect: dict[str, Any]
+    # Every condition must hold when the team is sent (TRIP_CONDITIONS)
+    when: dict[str, Any] = {}
+    stacks: AbilityStacksDef | None = None
 
     @model_validator(mode="after")
     def _one_known_effect(self) -> AbilityDef:
         if len(self.effect) != 1:
-            raise ValueError(f"give exactly one effect (one of: {', '.join(ABILITY_EFFECTS)})")
+            raise ValueError(f"give exactly one effect (one of: {', '.join(EFFECT_KINDS)})")
         kind, value = next(iter(self.effect.items()))
-        if kind not in ABILITY_EFFECTS:
+        if kind not in EFFECT_KINDS:
             raise ValueError(
-                f"unknown effect '{kind}' (expected one of: {', '.join(ABILITY_EFFECTS)})"
+                f"unknown effect '{kind}' (expected one of: {', '.join(EFFECT_KINDS)})"
             )
-        if kind == "loot_chance" and value <= 1:
-            raise ValueError("loot_chance multiplies the drop chance, so it must be above 1")
-        if kind == "faster" and not 0 < value < 1:
-            raise ValueError("faster is a share of the trip, between 0 and 1")
-        if value <= 0:
-            raise ValueError(f"{kind} must be above 0 - an ability is a bonus")
+        if kind in FLAG_EFFECTS:
+            if value is not True:
+                raise ValueError(f"{kind} is on or off - write `{kind}: true`")
+        elif kind == "rarity_floor":
+            if not isinstance(value, str):
+                raise ValueError("rarity_floor names a rarity, e.g. uncommon")
+        else:
+            if not isinstance(value, int | float) or isinstance(value, bool):
+                raise ValueError(f"{kind} needs a number")
+            if kind == "loot_chance" and value <= 1:
+                raise ValueError("loot_chance multiplies the drop chance, so it must be above 1")
+            if kind == "faster" and not 0 < value < 1:
+                raise ValueError("faster is a share of the trip, between 0 and 1")
+            if kind == "salvage" and not 0 < value <= 1:
+                raise ValueError("salvage multiplies a wipe's drop chance, between 0 and 1")
+            if kind == "comms_relay" and value <= 1:
+                raise ValueError("comms_relay multiplies the speed-up per run - above 1")
+            if kind == "second_chance" and not 0 < value <= 1:
+                raise ValueError("second_chance is a share of the odds, between 0 and 1")
+            if value <= 0:
+                raise ValueError(f"{kind} must be above 0 - an ability is a bonus")
+        parsed = {}
+        for name, raw in self.when.items():
+            condition = TRIP_CONDITIONS.get(name)
+            if condition is None:
+                raise ValueError(
+                    f"unknown condition '{name}' (use: {', '.join(TRIP_CONDITIONS)})"
+                )
+            try:
+                parsed[name] = condition.parse(raw)
+            except ValueError as exc:
+                raise ValueError(f"when.{name} {exc}") from exc
+        self.when = parsed
+        if self.stacks:
+            if self.when:
+                raise ValueError("use `when` or `stacks`, not both - one keeps the card readable")
+            if kind not in STACKABLE:
+                raise ValueError(f"only {', '.join(STACKABLE)} can stack")
+            if self.stacks.max <= (1 if kind == "loot_chance" else 0):
+                raise ValueError("stacks.max is the total, so it must be a bonus")
         return self
 
     @property
@@ -98,19 +254,88 @@ class AbilityDef(BaseModel):
         return next(iter(self.effect))
 
     @property
-    def value(self) -> float:
+    def value(self) -> Any:
         return next(iter(self.effect.values()))
 
-    def applies(self, expedition_kind: str) -> bool:
-        return not self.kinds or expedition_kind in self.kinds
+    def applies(self, expedition_kind: str, ctx: TripContext | None = None) -> bool:
+        if self.kinds and expedition_kind not in self.kinds:
+            return False
+        if ctx is None:
+            return True
+        if self.stacks and TRIP_COUNTS[self.stacks.per][0](ctx) <= 0:
+            return False
+        return all(TRIP_CONDITIONS[name].check(ctx, v) for name, v in self.when.items())
+
+    def amount(self, ctx: TripContext) -> Any:
+        # The value on this trip: grown by its count, if it stacks
+        if not self.stacks:
+            return self.value
+        count = TRIP_COUNTS[self.stacks.per][0](ctx)
+        if self.effect_kind == "loot_chance":
+            return round(1 + min((self.value - 1) * count, self.stacks.max - 1), 4)
+        return round(min(self.value * count, self.stacks.max), 4)
+
+    def label_for(self, value: Any) -> str:
+        # How the app shows a value: "+3%", "×1.2", "-25%", "No repeats"
+        kind = self.effect_kind
+        if kind == "loot_chance":
+            return f"×{value:g}"
+        if kind == "comms_relay":
+            return f"×{value:g} per run"
+        if kind == "salvage":
+            return f"{round(value * 100):g}% on wipes"
+        if kind == "second_chance":
+            return f"{round(value * 100):g}% rewind"
+        if kind == "echo":
+            return "Echo"
+        if kind == "new_stock":
+            return "No repeats"
+        if kind == "honorary_specialist":
+            return "Specialist"
+        if kind == "friendship_bracelet":
+            return "+1 friend tier"
+        if kind == "rarity_floor":
+            rarity = _rarities.get(value)
+            return f"{rarity.name if rarity else str(value).title()}+"
+        sign = "-" if kind == "faster" else "+"
+        return f"{sign}{round(value * 100, 1):g}%"
 
     def value_label(self) -> str:
-        # How the app shows it: "+3%", "×1.2", "-25%"
-        v = self.value
-        if self.effect_kind == "loot_chance":
-            return f"×{v:g}"
-        sign = "-" if self.effect_kind == "faster" else "+"
-        return f"{sign}{round(v * 100):g}%"
+        if self.stacks:
+            return f"up to {self.label_for(self.stacks.max)}"
+        return self.label_for(self.value)
+
+    def condition_label(self) -> str | None:
+        # When it works, for the app: "Fri–Mon", "Alone · After a wipe", "+2% per teammate"
+        if self.stacks:
+            return f"{self.label_for(self.value)} per {TRIP_COUNTS[self.stacks.per][1]}"
+        labels = [TRIP_CONDITIONS[n].label(v) for n, v in self.when.items()]
+        if self.effect_kind == "echo":
+            # It has nothing to repeat on its own
+            labels.append("With another trinket")
+        return " · ".join(labels) or None
+
+
+def ability_range(ability: AbilityDef, rarity: str) -> tuple[float, float] | None:
+    # The allowed value for a numeric ability at this rarity; None = not allowed at all.
+    # A stacking ability's `max` (its fully grown value) is what's held to it.
+    ranges = ABILITY_EFFECTS.get(ability.effect_kind)
+    if ranges is None or rarity not in ranges:
+        return None
+    low, high = ranges[rarity]
+    if ability.when and ability.effect_kind in CONDITIONAL_CEILING:
+        high = CONDITIONAL_CEILING[ability.effect_kind][rarity]
+    return low, high
+
+
+def ability_allowed(ability: AbilityDef, rarity: str) -> bool:
+    # The non-numeric effects' rarity rules (FLAG_EFFECTS, RARITY_FLOOR)
+    kind = ability.effect_kind
+    if kind in FLAG_EFFECTS:
+        return rarity in FLAG_EFFECTS[kind]
+    if kind == "rarity_floor":
+        return ability.value in RARITY_FLOOR.get(rarity, ())
+    return ability_range(ability, rarity) is not None
 
 
 class TrinketDef(BaseModel):
@@ -208,6 +433,12 @@ def _load_one(
                 f"only {ability_rarity} trinkets and up can have an ability "
                 f"(this one is {definition.rarity})"
             )
+        ability = definition.ability
+        if ability.effect_kind == "rarity_floor" and ability.value not in rarities:
+            raise ValueError(
+                f"rarity_floor '{ability.value}' isn't a rarity "
+                f"(expected one of: {', '.join(rarities)})"
+            )
     sprite = folder / f"{definition.id}.png"
     if not sprite.exists():
         raise ValueError(f"needs a sprite at {sprite.name}")
@@ -265,13 +496,14 @@ def can_drop(trinket: Trinket, kind: str, content_id: str) -> bool:
 
 def roll(
     rng: random.Random, *, kind: str, content_id: str, rarity_boost: float = 1.0,
-    top_tier_bonus: float = 1.0,
+    top_tier_bonus: float = 1.0, floor: str | None = None, owned: set[str] | None = None,
 ) -> Trinket | None:
     # Picks which trinket a drop is (whether there is one is the caller's roll): a
     # rarity by weight, then a trinket of that rarity this destination can drop.
     # rarity_boost lifts each tier above the lowest by that factor per step, so dungeons
     # lean rarer than lost sectors. top_tier_bonus multiplies the top tier only
-    # (bad-luck protection).
+    # (bad-luck protection). `floor` bumps a lower roll up to that rarity; `owned`
+    # (new_stock) swaps a duplicate for an unfound trinket of the same rarity.
     tiers = list(_rarities)
     eligible = [t for t in _trinkets if can_drop(t, kind, content_id)]
     if not tiers or not eligible:
@@ -279,14 +511,23 @@ def roll(
     weights = [_rarities[r].weight * rarity_boost**i for i, r in enumerate(tiers)]
     weights[-1] *= top_tier_bonus
     tier = rng.choices(range(len(tiers)), weights=weights)[0]
+    lowest = tiers.index(floor) if floor in tiers else 0
+    tier = max(tier, lowest)
 
     by_tier = {r: [t for t in eligible if t.rarity == r] for r in tiers}
-    # Nothing at that rarity here: step down to the nearest tier that has something,
-    # else up
-    order = list(range(tier, -1, -1)) + list(range(tier + 1, len(tiers)))
+    # Nothing at that rarity here: step down to the nearest tier that has something
+    # (not below the floor), else up, else below the floor after all
+    order = (list(range(tier, lowest - 1, -1)) + list(range(tier + 1, len(tiers)))
+             + list(range(lowest - 1, -1, -1)))
     for i in order:
-        if by_tier[tiers[i]]:
-            return rng.choice(by_tier[tiers[i]])
+        pool = by_tier[tiers[i]]
+        if pool:
+            pick = rng.choice(pool)
+            if owned is not None and pick.id in owned:
+                fresh = [t for t in pool if t.id not in owned]
+                if fresh:
+                    pick = rng.choice(fresh)
+            return pick
     return None
 
 
@@ -343,6 +584,7 @@ def ability_view(ability: AbilityDef) -> dict:
         "value": ability.value,
         "value_label": ability.value_label(),
         "kinds": ability.kinds,
+        "condition": ability.condition_label(),
     }
 
 

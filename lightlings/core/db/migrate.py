@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 # Migrations ship inside the package: the Docker image copies only
 # lightlings/ and content/, so nothing here can rely on a repo-root file.
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+# Hosted mode's shared.sqlite (users, sessions) has its own, separate history
+SHARED_MIGRATIONS_DIR = Path(__file__).parent / "shared_migrations"
 
 VERSION_TABLE = "alembic_version"
 
@@ -141,6 +143,43 @@ def upgrade_to_head(
             _check_foreign_keys(conn)
     finally:
         engine.dispose()
+
+
+def run_migrations_env(target_metadata: MetaData) -> None:
+    # The body of every migrations tree's env.py
+    from alembic import context
+
+    config = context.config
+    # No fileConfig() here: this runs inside the server, and Alembic's logging setup
+    # would replace the app's.
+
+    # The connection always comes from upgrade_to_head / make_revision, set up for SQLite
+    # (foreign keys off, real transactions). Opening one here would skip that and mean
+    # guessing which database file to touch.
+    connection = config.attributes.get("connection")
+    if connection is None:
+        raise RuntimeError(
+            "Migrations run through the app, not the alembic CLI: they apply on startup "
+            "(init_db), and `python -m lightlings revision \"message\"` writes "
+            "a new one."
+        )
+
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        # SQLite can't ALTER most things, so every change is a copy-and-swap of the table
+        render_as_batch=True,
+        compare_type=True,
+        # Alembic assumes SQLite DDL can't be rolled back. It can, and this connection is
+        # set up so that it is.
+        transactional_ddl=True,
+        process_revision_directives=config.attributes.get("process_revision_directives"),
+    )
+
+    # The caller already opened the transaction, so this joins it instead of committing
+    # on its own - a failed upgrade rolls back as a whole
+    with context.begin_transaction():
+        context.run_migrations()
 
 
 def reset_db(engine: Engine) -> None:

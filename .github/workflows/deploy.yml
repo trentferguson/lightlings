@@ -1,0 +1,48 @@
+name: Deploy
+
+# Deploys an image to the production server over SSH. The key can only run
+# /opt/lightlings/deploy.sh with the tag as its argument (deploy/README.md).
+#
+# Manual: Actions -> Deploy -> Run workflow (a commit SHA, or latest).
+# Automatic after each main image build: set the repo variable AUTO_DEPLOY to true.
+# Needs secret DEPLOY_SSH_KEY and variables DEPLOY_HOST and DEPLOY_KNOWN_HOSTS.
+
+on:
+  workflow_run:
+    workflows: [Docker Build]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (a full commit SHA, or latest)
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.AUTO_DEPLOY == 'true')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          TAG: ${{ github.event.workflow_run.head_sha || inputs.tag }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "deploy@$HOST" "$TAG"
