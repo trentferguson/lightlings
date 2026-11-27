@@ -21,7 +21,7 @@ import { Sparkles } from '@/components/companion-effects';
 import { ThemedText } from '@/components/themed-text';
 import { PixelHeart } from '@/components/ui/pixel-heart';
 import { SealEmblem } from '@/components/ui/seal-emblem';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useAppResume } from '@/hooks/use-app-resume';
 import { api, type Celebrations } from '@/lib/api';
 import { onCelebrationCheck } from '@/lib/celebration-events';
@@ -132,34 +132,49 @@ export function CelebrationHost() {
   return (
     <Modal transparent animationType="fade" visible onRequestClose={advance}>
       <Pressable style={styles.backdrop} onPress={advance} accessibilityLabel="Continue">
-        <Animated.View style={[styles.card, { borderColor: `${accent}55` }, popStyle]}>
-          <View style={styles.window}>
-            <View style={[StyleSheet.absoluteFill, styles.sky]} />
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                step.kind === 'level'
-                  ? styles.glowGold
-                  : step.kind === 'seal'
-                    ? {
-                        experimental_backgroundImage: `radial-gradient(circle at 50% 50%, ${step.color}3D 0%, ${step.color}0F 40%, rgba(25, 28, 43, 0) 68%)`,
-                      }
-                    : styles.glowPink,
-              ]}
-            />
+        <Animated.View style={[styles.card, popStyle]}>
+          {/* The sky fades into the card instead of sitting in a window above it */}
+          <View
+            style={[
+              styles.wash,
+              {
+                experimental_backgroundImage: `linear-gradient(180deg, ${accent}2E 0%, ${accent}0A 45%, rgba(25, 28, 43, 0) 75%)`,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.wash,
+              {
+                experimental_backgroundImage: `radial-gradient(circle at 50% 46%, ${accent}47 0%, ${accent}0F 40%, rgba(25, 28, 43, 0) 66%)`,
+              },
+            ]}
+          />
+
+          {queue.steps.length > 1 && (
+            <View style={styles.segments}>
+              {queue.steps.map((s, i) => (
+                <View
+                  key={s.key}
+                  style={[styles.segment, i <= index && { backgroundColor: accent }]}
+                />
+              ))}
+            </View>
+          )}
+
+          <View style={[styles.stage, step.kind === 'seal' && styles.stageCentered]}>
             <Sparkles key={step.key} active />
-            {step.kind === 'seal' && (
-              <View style={styles.emblem}>
-                <SealEmblem art={step.art} color={step.color} size={128} />
-              </View>
-            )}
-            {step.kind !== 'seal' && step.companion && (
-              <Companion
-                key={`${step.key}-${step.companion.data.id}`}
-                companion={step.companion.data}
-                variant={step.companion.variant}
-                celebrate={hop}
-              />
+            {step.kind === 'seal' ? (
+              <SealEmblem art={step.art} color={step.color} size={150} />
+            ) : (
+              step.companion && (
+                <Companion
+                  key={`${step.key}-${step.companion.data.id}`}
+                  companion={step.companion.data}
+                  variant={step.companion.variant}
+                  celebrate={hop}
+                />
+              )
             )}
           </View>
 
@@ -173,18 +188,9 @@ export function CelebrationHost() {
             )}
           </View>
 
-          <View style={styles.footer}>
-            {queue.steps.length > 1 && (
-              <View style={styles.dots}>
-                {queue.steps.map((s, i) => (
-                  <View key={s.key} style={[styles.dot, i === index && { backgroundColor: accent }]} />
-                ))}
-              </View>
-            )}
-            <ThemedText type="small" themeColor="textMuted">
-              Tap to {last ? 'close' : 'continue'}
-            </ThemedText>
-          </View>
+          <Rewards step={step} accent={accent} />
+
+          <ThemedText style={styles.footer}>Tap anywhere to {last ? 'close' : 'continue'}</ThemedText>
         </Animated.View>
       </Pressable>
     </Modal>
@@ -195,28 +201,15 @@ function LevelUp({ step }: { step: Extract<CelebrationStep, { kind: 'level' }> }
   const jumped = step.to - step.from;
   return (
     <>
-      <ThemedText type="label" themeColor="accent">
-        Level up!
-      </ThemedText>
       <View style={styles.levelRow}>
-        <ThemedText type="label" themeColor="accent" style={styles.levelLabel}>
-          LV
-        </ThemedText>
+        <ThemedText style={[styles.headline, { color: Colors.accent }]}>Level</ThemedText>
         <ThemedText type="pixelLarge" themeColor="accent" style={styles.levelNumber}>
           {step.to}
         </ThemedText>
       </View>
-      {jumped > 1 && (
-        <ThemedText type="small" themeColor="textSecondary">
-          Up {jumped} levels since you last looked
-        </ThemedText>
-      )}
-      {step.unlocked.length > 0 && (
-        <ThemedText type="smallBold" themeColor="text" style={styles.center}>
-          {step.unlocked.join(' and ')} joined you! Equip {step.unlocked.length > 1 ? 'them' : 'it'}{' '}
-          from the collection.
-        </ThemedText>
-      )}
+      <ThemedText style={styles.subline}>
+        {jumped > 1 ? `Up ${jumped} levels since you last looked` : `Up from level ${step.from}`}
+      </ThemedText>
     </>
   );
 }
@@ -224,19 +217,8 @@ function LevelUp({ step }: { step: Extract<CelebrationStep, { kind: 'level' }> }
 function SealComplete({ step }: { step: Extract<CelebrationStep, { kind: 'seal' }> }) {
   return (
     <>
-      <ThemedText type="label" style={{ color: step.color }}>
-        Seal complete!
-      </ThemedText>
-      <ThemedText type="subtitle" style={styles.center}>
-        {step.name}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-        Title earned:{' '}
-        <ThemedText type="smallBold" style={{ color: step.color }}>
-          {step.title}
-        </ThemedText>
-        . Wear it from the Triumphs tab.
-      </ThemedText>
+      <ThemedText style={[styles.headline, { color: step.color }]}>Seal complete!</ThemedText>
+      <ThemedText style={styles.subline}>{`Every ${step.name} triumph done`}</ThemedText>
     </>
   );
 }
@@ -244,23 +226,64 @@ function SealComplete({ step }: { step: Extract<CelebrationStep, { kind: 'seal' 
 function BondUp({ step }: { step: Extract<CelebrationStep, { kind: 'bond' }> }) {
   return (
     <>
-      <ThemedText type="label" themeColor="bond">
-        Bond up!
-      </ThemedText>
-      <ThemedText type="subtitle" style={styles.center}>
-        {step.companionName}
-      </ThemedText>
+      <ThemedText style={[styles.headline, { color: Colors.bond }]}>Bond up!</ThemedText>
+      <ThemedText style={styles.subline}>{`${step.companionName} reached Bond ${step.to}`}</ThemedText>
       <View style={styles.hearts}>
         {Array.from({ length: MAX_BOND }, (_, i) => (
           <NewHeart key={i} filled={i < step.to} isNew={i === step.to - 1} />
         ))}
       </View>
-      {step.newColors.length > 0 && (
-        <ThemedText type="smallBold" themeColor="bond" style={styles.center}>
-          New skin{step.newColors.length > 1 ? 's' : ''}: {step.newColors.join(', ')}
-        </ThemedText>
-      )}
     </>
+  );
+}
+
+// What the moment unlocked, one row each. Nothing unlocked, no slot.
+function Rewards({ step, accent }: { step: CelebrationStep; accent: string }) {
+  const rows =
+    step.kind === 'bond'
+      ? step.newSkins.map((skin) => ({
+          key: skin.name,
+          label: 'New skin',
+          title: skin.name,
+          color: Colors.text,
+          art: step.companion && (
+            <Companion companion={step.companion.data} variant={skin.variant} scale={1} still />
+          ),
+        }))
+      : step.kind === 'seal'
+        ? [
+            {
+              key: step.title,
+              label: 'Title to wear',
+              title: step.title,
+              color: step.color,
+              art: <SealEmblem art={step.art} color={step.color} size={34} />,
+            },
+          ]
+        : step.unlocked.map((u) => ({
+            key: u.name,
+            label: 'New companion',
+            title: u.name,
+            color: Colors.text,
+            art: u.data && <Companion companion={u.data} scale={1} still />,
+          }));
+  if (!rows.length) return null;
+  return (
+    <View style={styles.rewards}>
+      {rows.map((row) => (
+        <View key={row.key} style={styles.reward}>
+          <View style={[styles.rewardArt, { backgroundColor: `${accent}1F` }]}>{row.art}</View>
+          <View style={styles.rewardText}>
+            <ThemedText type="label" themeColor="textMuted">
+              {row.label}
+            </ThemedText>
+            <ThemedText style={[styles.rewardTitle, { color: row.color }]} numberOfLines={1}>
+              {row.title}
+            </ThemedText>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -273,13 +296,13 @@ function NewHeart({ filled, isNew }: { filled: boolean; isNew: boolean }) {
   }, [isNew, reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
-  if (!isNew) return <PixelHeart fill={filled ? 1 : 0} scale={2} />;
+  if (!isNew) return <PixelHeart fill={filled ? 1 : 0} scale={3} />;
   return (
     <View>
       {/* Empty slot underneath, so the row doesn't jump while it pops */}
-      <PixelHeart fill={0} scale={2} />
+      <PixelHeart fill={0} scale={3} />
       <Animated.View style={[StyleSheet.absoluteFill, style]}>
-        <PixelHeart fill={1} scale={2} />
+        <PixelHeart fill={1} scale={3} />
       </Animated.View>
     </View>
   );
@@ -296,31 +319,55 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    borderRadius: Radius.xl,
+    borderRadius: Radius.xl + 4,
     borderWidth: 1,
+    borderColor: 'rgba(236, 234, 244, 0.09)',
     backgroundColor: Colors.backgroundElement,
     overflow: 'hidden',
   },
-  window: { height: 230, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: Spacing.two },
-  sky: {
-    experimental_backgroundImage: 'linear-gradient(180deg, #1C2245 0%, #1A1D33 70%, #191C2B 100%)',
+  wash: { position: 'absolute', top: 0, left: 0, right: 0, height: 340 },
+  segments: { flexDirection: 'row', gap: Spacing.one, paddingHorizontal: Spacing.three, paddingTop: 14 },
+  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(236, 234, 244, 0.16)' },
+  stage: { height: 210, alignItems: 'center', justifyContent: 'flex-end' },
+  stageCentered: { justifyContent: 'center', paddingTop: Spacing.three },
+  body: { alignItems: 'center', gap: Spacing.one + 2, paddingHorizontal: Spacing.four, paddingTop: Spacing.three },
+  headline: { fontFamily: Fonts.heading, fontSize: 30, lineHeight: 36, letterSpacing: -0.6, textAlign: 'center' },
+  subline: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: Colors.textSecondary,
+    textAlign: 'center',
   },
-  glowGold: {
-    experimental_backgroundImage:
-      'radial-gradient(circle at 50% 62%, rgba(250, 188, 77, 0.24) 0%, rgba(250, 188, 77, 0.06) 40%, rgba(25, 28, 43, 0) 68%)',
+  levelRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two + 2 },
+  levelNumber: { fontSize: 56, lineHeight: 56 },
+  hearts: { flexDirection: 'row', gap: 5, marginTop: Spacing.two, marginBottom: Spacing.one },
+  rewards: { gap: Spacing.two, marginHorizontal: Spacing.three, marginTop: Spacing.three + 2 },
+  reward: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two + 4,
+    padding: Spacing.two + 2,
+    borderRadius: Radius.lg,
+    backgroundColor: Colors.background,
   },
-  glowPink: {
-    experimental_backgroundImage:
-      'radial-gradient(circle at 50% 62%, rgba(255, 143, 177, 0.24) 0%, rgba(255, 143, 177, 0.06) 40%, rgba(25, 28, 43, 0) 68%)',
+  // Sprites are 64pt at scale 1; the tile crops their empty edges
+  rewardArt: {
+    width: 52,
+    height: 52,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  emblem: { marginBottom: Spacing.five },
-  body: { alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.four, paddingTop: Spacing.three },
-  center: { textAlign: 'center' },
-  levelRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
-  levelLabel: { fontSize: 14, lineHeight: 18 },
-  levelNumber: { fontSize: 66, lineHeight: 70 },
-  hearts: { flexDirection: 'row', gap: 4, marginVertical: Spacing.one },
-  footer: { alignItems: 'center', gap: Spacing.two, padding: Spacing.three, paddingTop: Spacing.three },
-  dots: { flexDirection: 'row', gap: Spacing.two },
-  dot: { width: 6, height: 6, backgroundColor: Colors.backgroundSelected },
+  rewardText: { flex: 1, gap: 2 },
+  rewardTitle: { fontFamily: Fonts.heading, fontSize: 16, lineHeight: 20 },
+  footer: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    padding: Spacing.three + 2,
+  },
 });
