@@ -2,7 +2,7 @@
 // shelf. Found ones sit in their colors; the rest are dark silhouettes, so you can see
 // what's left to find. Tap one for its card. (The route is /trinkets; the page is
 // titled Collections.)
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';

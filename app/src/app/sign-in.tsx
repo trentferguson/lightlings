@@ -1,7 +1,7 @@
 // Hosted servers only: the welcome screen, until you've signed in with Bungie. After
 // that, onboarding (src/app/onboarding/) takes over. A server that doesn't answer gets
 // "Can't reach Lightlings" from the root layout instead.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';

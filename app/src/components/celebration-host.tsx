@@ -3,7 +3,7 @@
 // companion's Bond going up, or a seal completed. Smaller news (completions, bounties
 // ready) lives on Home and is just acknowledged quietly here. Mounted once in the
 // root layout.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {

@@ -3,7 +3,7 @@
 // button underneath equips it, or removes the one on this side. Anything equipped is
 // greyed out, and one on the other side can't be equipped here. Unfound ones show as
 // silhouettes.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';

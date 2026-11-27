@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {

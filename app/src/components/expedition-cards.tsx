@@ -4,7 +4,7 @@
 // Colors: each destination type has its own (lib/expeditions.ts kindColor). Pink =
 // Bond only, arc blue = specialties and fireteams that are out, amber = "ready"
 // moments. Loot wears its rarity's color.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';

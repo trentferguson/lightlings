@@ -13,7 +13,9 @@ import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, ApiError, type HistoryMode, type HistoryView } from '@/lib/api';
 import { requestCelebrationCheck } from '@/lib/celebration-events';
+import { setDeviceSetting, useDeviceSetting } from '@/lib/device-settings';
 import { timeAgo } from '@/lib/format';
+import * as Haptics from '@/lib/haptics';
 import { useAuthStatus } from '@/lib/session';
 import { runSync } from '@/lib/sync';
 
@@ -29,6 +31,8 @@ export default function SettingsScreen() {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [switching, setSwitching] = useState(false);
+  const speechBubbles = useDeviceSetting('speechBubbles');
+  const haptics = useDeviceSetting('haptics');
   // One line per visit, picked when the page opens
   const [seed] = useState(() => Math.random());
 
@@ -44,9 +48,9 @@ export default function SettingsScreen() {
     return {
       data: companion,
       variant: companion.variants.find((v) => v.id === all?.active?.variant_id),
-      line: lines.length ? lines[Math.floor(seed * lines.length)] : FALLBACK_LINE,
+      line: !speechBubbles ? null : lines.length ? lines[Math.floor(seed * lines.length)] : FALLBACK_LINE,
     };
-  }, [companions.data, seed]);
+  }, [companions.data, seed, speechBubbles]);
 
   const sync = async () => {
     setSyncing(true);
@@ -140,16 +144,21 @@ export default function SettingsScreen() {
         <SettingsRow
           icon={{ symbol: { ios: 'bubble.left.fill', android: 'chat_bubble', web: 'chat_bubble' }, color: Colors.bond }}
           title="Speech bubbles"
-          detail="They comment on your runs"
-          toggle={{ value: true }}
-          soon
+          detail={speechBubbles ? 'They comment on your runs' : 'Only when you tap them'}
+          toggle={{ value: speechBubbles, onChange: (on) => setDeviceSetting('speechBubbles', on) }}
         />
         <SettingsRow
           icon={{ symbol: { ios: 'waveform', android: 'vibration', web: 'vibration' }, color: Colors.bond }}
           title="Haptics"
           detail="Little taps when things happen"
-          toggle={{ value: true }}
-          soon
+          toggle={{
+            value: haptics,
+            onChange: (on) => {
+              setDeviceSetting('haptics', on);
+              // A tap to show what you just turned on
+              Haptics.selectionAsync();
+            },
+          }}
         />
       </SettingsGroup>
 

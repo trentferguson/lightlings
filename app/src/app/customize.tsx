@@ -4,7 +4,7 @@
 // right in the preview: tap a "+" beside the companion (or a trinket already there) to
 // pick from your shelf. At max Bond it can be prestiged here. (Choosing *which*
 // companion is the picker sheet on Home - companion-sheet.tsx.)
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Stack } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
