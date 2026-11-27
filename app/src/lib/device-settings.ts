@@ -11,6 +11,8 @@ export type DeviceSettings = {
   celebrateLevel: boolean;
   celebrateBond: boolean;
   celebrateSeal: boolean;
+  // Swaps the pixel font for Geist everywhere (components/themed-text.tsx)
+  readableFont: boolean;
 };
 
 const KEY = 'lightlings.device-settings';
@@ -20,6 +22,7 @@ const DEFAULTS: DeviceSettings = {
   celebrateLevel: true,
   celebrateBond: true,
   celebrateSeal: true,
+  readableFont: false,
 };
 
 let settings: DeviceSettings = DEFAULTS;

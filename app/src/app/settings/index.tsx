@@ -33,6 +33,7 @@ export default function SettingsScreen() {
   const [switching, setSwitching] = useState(false);
   const speechBubbles = useDeviceSetting('speechBubbles');
   const haptics = useDeviceSetting('haptics');
+  const readableFont = useDeviceSetting('readableFont');
   const celebrating = [
     useDeviceSetting('celebrateLevel'),
     useDeviceSetting('celebrateBond'),
@@ -164,6 +165,15 @@ export default function SettingsScreen() {
               Haptics.selectionAsync();
             },
           }}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup label="Accessibility">
+        <SettingsRow
+          icon={{ symbol: { ios: 'textformat', android: 'text_fields', web: 'text_fields' }, color: Colors.arc }}
+          title="Readable font"
+          detail="Swaps the pixel font for a plain one"
+          toggle={{ value: readableFont, onChange: (on) => setDeviceSetting('readableFont', on) }}
         />
       </SettingsGroup>
 
