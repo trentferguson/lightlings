@@ -1,8 +1,8 @@
-# users, sessions and sign-in
+# initial schema
 #
 # Revision: 0001
 # Revises: None
-# Created: 2026-11-22 22:35:05.724873
+# Created: 2026-11-26 22:51:48.143530
 import sqlalchemy as sa  # noqa: F401
 from alembic import op  # noqa: F401
 
@@ -28,9 +28,14 @@ def upgrade() -> None:
     sa.Column('last_seen_at', sa.DateTime(), nullable=False),
     sa.Column('deleted_at', sa.DateTime(), nullable=True),
     sa.Column('schema_error', sa.Text(), nullable=True),
+    sa.Column('next_sync_at', sa.DateTime(), nullable=True),
+    sa.Column('reauth_required_at', sa.DateTime(), nullable=True),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_users')),
     sa.UniqueConstraint('bungie_membership_id', name=op.f('uq_users_bungie_membership_id'))
     )
+    with op.batch_alter_table('users', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_users_next_sync_at'), ['next_sync_at'], unique=False)
+
     op.create_table('login_codes',
     sa.Column('code_hash', sa.String(length=64), nullable=False),
     sa.Column('user_id', sa.String(length=32), nullable=False),
