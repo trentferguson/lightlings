@@ -26,6 +26,13 @@ import { useAppResume } from '@/hooks/use-app-resume';
 import { api, type Celebrations } from '@/lib/api';
 import { onCelebrationCheck } from '@/lib/celebration-events';
 import { ackFor, buildSteps, hasPending, type CelebrationStep } from '@/lib/celebration-steps';
+import { deviceSetting, type DeviceSettings } from '@/lib/device-settings';
+
+const SETTING = {
+  level: 'celebrateLevel',
+  bond: 'celebrateBond',
+  seal: 'celebrateSeal',
+} as const satisfies Record<CelebrationStep['kind'], keyof DeviceSettings>;
 
 // Matches max_level in content/bond/bond.yaml - one heart per Bond level
 const MAX_BOND = 10;
@@ -45,7 +52,7 @@ export function CelebrationHost() {
     if (queue) return; // already celebrating
     try {
       const [payload, companions] = await Promise.all([api.celebrations(), api.companions()]);
-      const steps = buildSteps(payload, companions);
+      const steps = buildSteps(payload, companions).filter((s) => deviceSetting(SETTING[s.kind]));
       if (steps.length) {
         setIndex(0);
         setQueue({ payload, steps });

@@ -7,10 +7,20 @@ import { Platform } from 'react-native';
 export type DeviceSettings = {
   speechBubbles: boolean;
   haptics: boolean;
+  // Which celebration popups play (celebration-host.tsx); hidden ones are acked quietly
+  celebrateLevel: boolean;
+  celebrateBond: boolean;
+  celebrateSeal: boolean;
 };
 
 const KEY = 'lightlings.device-settings';
-const DEFAULTS: DeviceSettings = { speechBubbles: true, haptics: true };
+const DEFAULTS: DeviceSettings = {
+  speechBubbles: true,
+  haptics: true,
+  celebrateLevel: true,
+  celebrateBond: true,
+  celebrateSeal: true,
+};
 
 let settings: DeviceSettings = DEFAULTS;
 const listeners = new Set<() => void>();

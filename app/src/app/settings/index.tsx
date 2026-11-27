@@ -33,6 +33,11 @@ export default function SettingsScreen() {
   const [switching, setSwitching] = useState(false);
   const speechBubbles = useDeviceSetting('speechBubbles');
   const haptics = useDeviceSetting('haptics');
+  const celebrating = [
+    useDeviceSetting('celebrateLevel'),
+    useDeviceSetting('celebrateBond'),
+    useDeviceSetting('celebrateSeal'),
+  ].filter(Boolean).length;
   // One line per visit, picked when the page opens
   const [seed] = useState(() => Math.random());
 
@@ -168,6 +173,12 @@ export default function SettingsScreen() {
           title="Starting point"
           value={switching ? 'Changing…' : mode === 'fresh' ? 'Fresh' : 'History'}
           onPress={history.data?.preview && !switching ? changeStart : undefined}
+        />
+        <SettingsRow
+          icon={{ symbol: { ios: 'party.popper.fill', android: 'celebration', web: 'celebration' }, color: Colors.accent }}
+          title="Celebrations"
+          value={celebrating === 3 ? 'All' : celebrating === 0 ? 'Off' : 'Some'}
+          onPress={() => router.push('/settings/celebrations')}
         />
         <SettingsRow
           icon={{ symbol: { ios: 'clock.fill', android: 'schedule', web: 'schedule' }, color: Colors.void }}
