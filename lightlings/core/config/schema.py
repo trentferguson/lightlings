@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+REVIEW_CODE_MIN = 24
+
 
 def _valid_fernet_keys(token_key: str) -> bool:
     from cryptography.fernet import Fernet
@@ -55,6 +57,8 @@ class AppConfig(BaseModel):
     min_app_version: str | None = None
     # Where the update screen's button goes: the TestFlight link now, the App Store later
     app_update_url: str | None = None
+    # Hosted: signs App Review into a demo account (POST /auth/review). None = off.
+    review_code: str | None = None
 
     @property
     def hosted(self) -> bool:
@@ -76,4 +80,7 @@ class AppConfig(BaseModel):
             problems.append("LL_TOKEN_KEY must be Fernet keys, comma-separated")
         if self.instant_expeditions:
             problems.append("LL_INSTANT_EXPEDITIONS must be off")
+        if self.review_code is not None and len(self.review_code) < REVIEW_CODE_MIN:
+            # It's the only thing between the internet and a session, so it can't be guessable
+            problems.append(f"LL_REVIEW_CODE must be at least {REVIEW_CODE_MIN} characters")
         return problems

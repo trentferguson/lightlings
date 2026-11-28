@@ -14,6 +14,7 @@ from .config import load_config
 from .db import user_context, utcnow
 from .db.shared import User, shared_session_scope
 from .db.users import open_user_database
+from .demo import DEMO_MEMBERSHIP_ID
 from .integrations.bungie_client import BungieAPIError, BungieAuthError
 from .ready import ensure_ready
 from .sync import SyncDisabledError, SyncInProgressError, begin_sync, continue_sync
@@ -77,6 +78,8 @@ def tick(now: datetime | None = None, run: Callable[[str], object] | None = None
                 User.deleted_at.is_(None),
                 User.reauth_required_at.is_(None),
                 User.schema_error.is_(None),
+                # The App Review demo account (core/signin.py review_signin) has nothing to sync
+                User.bungie_membership_id != DEMO_MEMBERSHIP_ID,
                 User.last_seen_at > now - PAUSE_AFTER,
                 or_(User.next_sync_at.is_(None), User.next_sync_at <= now),
             )

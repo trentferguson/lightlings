@@ -13,12 +13,14 @@ from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 
 from .bungie_auth import NoDestinyMembership, fetch_identity, get_bungie_client
+from .config import load_config
 from .db import user_context, utcnow
-from .db.account import save_signed_in_account
+from .db.account import get_account, save_signed_in_account
 from .db.shared import AuthState, LoginCode, User, shared_session_scope
 from .db.users import new_user_id, open_user_database
+from .demo import DEMO_MEMBERSHIP_ID, DEMO_NAME, seed_review_account
 from .integrations.bungie_client import BungieAPIError
-from .ready import ensure_ready
+from .ready import ensure_ready, forget_ready, lock_for
 from .sessions import create_session, hash_token
 
 logger = logging.getLogger(__name__)
@@ -142,6 +144,39 @@ def exchange_code(login_code: str, verifier: str, now: datetime | None = None) -
         if user is None or user.deleted_at is not None:
             raise SignInError("expired", "That account no longer exists")
     return create_session(row.user_id, now=now)
+
+
+def review_signin(code: str, now: datetime | None = None) -> str:
+    # App Review can't sign in with Bungie (new-device checks on Steam/Xbox, and no
+    # Destiny history to look at), so LL_REVIEW_CODE signs into one shared demo account
+    # instead: seeded data, sync disabled, no Bungie tokens. -> a session token.
+    expected = load_config().review_code
+    if not expected:
+        raise SignInError("unavailable", "Review sign-in is off")
+    if not hmac.compare_digest((code or "").strip().encode(), expected.encode()):
+        logger.warning("Review sign-in with a wrong code")
+        raise SignInError("wrong_code", "That review code isn't right")
+
+    now = now or utcnow()
+    try:
+        user_id, _ = _find_or_create_user(DEMO_MEMBERSHIP_ID, DEMO_NAME, now)
+    except IntegrityError:
+        user_id, _ = _find_or_create_user(DEMO_MEMBERSHIP_ID, DEMO_NAME, now)
+    open_user_database(user_id)
+    ensure_ready(user_id)
+    # Seeded on first use, and again after Delete account (a new user, an empty file)
+    with lock_for(user_id), user_context(user_id):
+        if get_account() is None:
+            seed_review_account()
+            seeded = True
+        else:
+            seeded = False
+    if seeded:
+        # The seed wiped and rebuilt the file under ensure_ready's cache
+        forget_ready(user_id)
+        ensure_ready(user_id)
+    logger.info("Review sign-in (%s)", "seeded" if seeded else "existing")
+    return create_session(user_id, now=now)
 
 
 def _find_or_create_user(bungie_membership_id: int, display_name: str | None,

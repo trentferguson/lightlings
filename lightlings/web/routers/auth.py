@@ -11,7 +11,13 @@ from pydantic import BaseModel, Field
 from lightlings.core.account_deletion import request_deletion
 from lightlings.core.config import load_config
 from lightlings.core.sessions import end_all_sessions, end_session, resolve_session
-from lightlings.core.signin import SignInError, exchange_code, finish_signin, start_signin
+from lightlings.core.signin import (
+    SignInError,
+    exchange_code,
+    finish_signin,
+    review_signin,
+    start_signin,
+)
 
 # Hosted only (web/app.py mounts it in hosted mode). Not behind user_database: these
 # routes are how a user gets a session in the first place.
@@ -70,6 +76,21 @@ def auth_exchange(body: ExchangeRequest) -> ExchangeResponse:
     try:
         return ExchangeResponse(token=exchange_code(body.code, body.verifier))
     except SignInError as exc:
+        raise _bad_request(exc) from exc
+
+
+class ReviewRequest(BaseModel):
+    code: str = Field(max_length=256)
+
+
+@router.post("/review", response_model=ExchangeResponse)
+def auth_review(body: ReviewRequest) -> ExchangeResponse:
+    try:
+        return ExchangeResponse(token=review_signin(body.code))
+    except SignInError as exc:
+        if exc.code == "unavailable":
+            # Off unless LL_REVIEW_CODE is set: looks like it isn't there at all
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
         raise _bad_request(exc) from exc
 
 
