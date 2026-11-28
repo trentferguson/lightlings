@@ -87,6 +87,7 @@ def load_config(force_reload: bool = False) -> AppConfig:
         bungie_rate=float(_resolve_env("LL_BUNGIE_RATE") or 10),
         min_app_version=_resolve_env("LL_MIN_APP_VERSION"),
         app_update_url=_resolve_env("LL_APP_UPDATE_URL"),
+        review_code=(_resolve_env("LL_REVIEW_CODE") or "").strip() or None,
     )
     return _cached_config
 

@@ -172,7 +172,27 @@ def seed_demo(seed: int = 7) -> dict:
             f"Refusing to seed: the active database isn't {DEMO_DB_FILENAME}. "
             "Run with --demo."
         )
+    return _seed(seed)
 
+
+def seed_review_account() -> dict:
+    # Hosted App Review account (core/signin.py review_signin): its own users/<id>.sqlite,
+    # so the demo.sqlite guard can't apply. Checked against shared.sqlite instead.
+    from .config import load_config
+    from .db import current_user_id
+    from .db.shared import User, shared_session_scope
+
+    user_id = current_user_id()
+    with shared_session_scope() as db:
+        user = db.get(User, user_id)
+        is_review_user = user is not None and user.bungie_membership_id == DEMO_MEMBERSHIP_ID
+    if not load_config().hosted or not is_review_user:
+        raise DemoError("Refusing to seed: not the hosted review account")
+    return _seed(7)
+
+
+def _seed(seed: int) -> dict:
+    # Wipes the current database. Only the guarded functions above call it.
     rng = random.Random(seed)
     now = utcnow()
     tracking_start = now - timedelta(days=21)

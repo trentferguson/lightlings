@@ -76,6 +76,22 @@ export async function signInWithBungie(): Promise<void> {
   }
 }
 
+// App Review's way in: the server's LL_REVIEW_CODE opens a shared demo account
+// (core/signin.py review_signin). A 404 means the server has it turned off.
+export async function signInWithReviewCode(code: string): Promise<void> {
+  try {
+    const { token } = await request<{ token: string }>('/auth/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    await saveSession(token);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) throw new SignInError('review_off');
+    throw new SignInError(err instanceof ApiError ? (err.code ?? 'network') : 'network');
+  }
+}
+
 // Signs out everywhere at once; the server deletes the data in the background
 export async function deleteAccount(): Promise<void> {
   await request('/auth/account', { method: 'DELETE' });
