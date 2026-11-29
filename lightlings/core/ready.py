@@ -81,10 +81,14 @@ def ensure_ready(user_id: str, *, rematch: bool = False) -> None:
 
 def check_content(catalog: Catalog | None = None) -> None:
     # Cross-checks between separately loaded content (trinket sources and seal
-    # objectives against the catalog). Runs once per process, warnings only.
+    # objectives against the catalog, seals named by skins and auras). Runs once per
+    # process, warnings only.
     from .expeditions import expedition_sources, get_expedition_rules
     from .trinkets import check_sources
     from .triumphs import check_objectives
+    from .unlocks import check_seal_references
+
+    check_seal_references()
 
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}

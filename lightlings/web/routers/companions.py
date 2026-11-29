@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Container
 from dataclasses import asdict
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from lightlings.core.auras import AuraError, aura_for, aura_views, set_aura
 from lightlings.core.bond import BondInfo, PrestigeError, prestige, run_awards
 from lightlings.core.companion_state import (
     ORIGINAL_VARIANT,
@@ -40,6 +42,7 @@ from lightlings.core.trinkets import (
     trinket_by_id,
     trinket_view,
 )
+from lightlings.core.unlocks import LazySeals, completed_seals
 from lightlings.web.schemas import BondLogEntry, PrestigeResponse
 
 router = APIRouter()
@@ -77,9 +80,11 @@ def _trait_view(trait: TraitDef, bond: BondInfo) -> dict:
 
 
 def _view(
-    companion: Companion, level: int, bond: BondInfo, active: dict | None,
+    companion: Companion, level: int, all_bonds: dict[str, BondInfo], active: dict | None,
     away: datetime | None, owned: set[str], name: str, friends: list[dict],
+    seals: Container[str],
 ) -> dict:
+    bond = all_bonds[companion.id]
     return {
         "id": companion.id,
         "name": name,
@@ -87,14 +92,16 @@ def _view(
         "unlock_level": companion.unlock_level,
         "unlocked": level >= companion.unlock_level,
         "bond": asdict(bond),
-        "variants": variant_views(companion, bond),
+        "variants": variant_views(companion, bond, seals),
         # Its traits, in YAML order (the first is its signature), each with whether it's
         # unlocked yet - locked ones show on Customize as something to aim for
         "traits": [_trait_view(t, bond) for t in companion.traits],
         "loves": companion.loves,
         "specialty": companion.specialty,
-        "look": look_for(companion, bond, active),
+        "look": look_for(companion, bond, active, seals),
         "habitat": habitat_for(companion.id, level),
+        # The aura it wears (an id from the list's `auras`), or None
+        "aura": aura_for(companion.id, level, all_bonds, seals),
         # When it's back from an expedition (UTC, "Z"), or None if it's home. Away companions
         # can't be equipped.
         "away_until": away.isoformat() + "Z" if away else None,
@@ -118,11 +125,12 @@ def list_companions(assets: bool = True) -> dict:
             away = away_until(db)
             owned = set(found_trinkets(db))
             trips = shared_trips(db)
+            seals = completed_seals(db)
         names = display_names()
         views = []
         for c in get_companions():
-            view = _view(c, level, all_bonds[c.id], active, away.get(c.id), owned, names[c.id],
-                         friends_of(c.id, trips))
+            view = _view(c, level, all_bonds, active, away.get(c.id), owned, names[c.id],
+                         friends_of(c.id, trips), seals)
             views.append({**view, **assets_view(c)} if assets else view)
         return {
             "level": level,
@@ -131,6 +139,8 @@ def list_companions(assets: bool = True) -> dict:
             "assets_version": assets_version(),
             "max_name_length": MAX_NAME_LENGTH,
             "habitats": habitat_views(level),
+            # Every aura, with whether you've unlocked it (they're account-wide)
+            "auras": aura_views(level, all_bonds, seals),
         }
 
 
@@ -160,6 +170,24 @@ def put_habitat(companion_id: str, selection: HabitatSelection) -> dict:
         status = 404 if "Unknown" in str(exc) else 409
         raise HTTPException(status_code=status, detail=str(exc)) from None
     return {"companion_id": companion_id, "habitat_id": selection.habitat_id}
+
+
+class AuraSelection(BaseModel):
+    # None takes its aura off
+    aura_id: str | None = None
+
+
+@router.put("/companions/{companion_id}/aura")
+def put_aura(companion_id: str, selection: AuraSelection) -> dict:
+    _known_companion(companion_id)
+    with session_scope() as db:
+        level, all_bonds, _ = current_state(db)
+        try:
+            set_aura(companion_id, selection.aura_id, level, all_bonds, LazySeals(db))
+        except AuraError as exc:
+            status = 404 if "Unknown" in str(exc) else 409
+            raise HTTPException(status_code=status, detail=str(exc)) from None
+    return {"companion_id": companion_id, "aura_id": selection.aura_id}
 
 
 class DisplaySelection(BaseModel):
@@ -256,8 +284,10 @@ def put_active(selection: ActiveSelection) -> dict:
             raise HTTPException(
                 status_code=409, detail=f"{display_name(companion)} is away on an expedition"
             )
-        variant_id = selection.variant_id or look_for(companion, all_bonds[companion.id], active)
-        if not is_selectable(selection.companion_id, variant_id, level, all_bonds):
+        seals = LazySeals(db)
+        variant_id = selection.variant_id or look_for(
+            companion, all_bonds[companion.id], active, seals)
+        if not is_selectable(selection.companion_id, variant_id, level, all_bonds, seals):
             raise HTTPException(
                 status_code=409, detail="That companion or color isn't unlocked yet"
             )

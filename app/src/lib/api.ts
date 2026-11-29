@@ -325,13 +325,73 @@ export type CollectionResponse = {
   total: number;
 };
 
-export type CompanionVariant = {
+// What a skin or aura needs, as the server checks it. unlock_label says it all
+// ("Bond 10", "Prestige 1", "Lone Wolf seal"); null = free.
+export type UnlockFields = {
+  bond_level: number;
+  prestige: number;
+  seal: string | null;
+  unlock_label: string | null;
+};
+
+// One step of an animated skin (lightlings/core/skin_effects.py). Colors are keyed by the
+// sprite's own "#RRGGBBAA" colors, like a skin's `colors`.
+export type SkinEffect =
+  | { kind: 'pulse'; to: Record<string, string>; ms: number; stagger_ms: number }
+  | {
+      kind: 'cycle';
+      colors: Record<string, string[]>;
+      ms: number;
+      fade_ms: number;
+      stagger_ms: number;
+    }
+  | {
+      kind: 'shimmer';
+      order: string[];
+      color: string;
+      every_ms: number;
+      ms: number;
+      strength: number;
+    }
+  | {
+      kind: 'flash';
+      color: string;
+      colors: string[] | null;
+      every_ms: number;
+      ms: number;
+      times: number;
+    }
+  | { kind: 'flicker'; colors: Record<string, string[]>; speed: number }
+  | {
+      kind: 'hue';
+      colors: string[] | null;
+      ms: number;
+      spread: number;
+      strength: number;
+    };
+
+export type CompanionVariant = UnlockFields & {
   id: string;
   name: string;
-  bond_level: number;
   unlocked: boolean;
   // Original "#RRGGBBAA" -> replacement
   colors: Record<string, string>;
+  // Empty for a still skin. Missing from servers older than animated skins.
+  animate?: SkinEffect[];
+};
+
+// An effect drawn around a companion - see content/auras/auras.yaml. Account-wide:
+// unlocked once, any companion can wear it.
+export type Aura = UnlockFields & {
+  id: string;
+  name: string;
+  description: string;
+  // What the app draws (AURA_KINDS in lib/auras.ts); an unknown kind draws nothing
+  kind: string;
+  // Overrides for the kind's own colors, "#RRGGBBAA"
+  colors: string[];
+  player_level: number;
+  unlocked: boolean;
 };
 
 export type CompanionData = {
@@ -349,11 +409,16 @@ export type CompanionData = {
   // How long each idle frame shows (ms): one for all, or one per idle frame.
   // companion.yaml `idle_ms`, default 550
   idle_ms?: number | number[];
+  // Top-center of its head [x, y] in sprite pixels, where auras like the halo sit.
+  // null (or an older server) = the middle of the sprite.
+  head?: [number, number] | null;
   variants: CompanionVariant[];
   // Speech lines by event (shared pool + its own). Templates use {activity} / {goal}.
   lines: Partial<Record<LineEvent, string[]>>;
   look: string;
   habitat: string | null;
+  // The aura it wears (an id in CompanionsResponse.auras), or null
+  aura?: string | null;
   traits: Trait[];
   loves: string | null;
   // Expedition home turf: Bond categories (bond.yaml ids), or 'any' for an all-rounder
@@ -455,6 +520,8 @@ export type CompanionsResponse = {
   companions: CompanionData[];
   // Every habitat (default first), with whether your level has unlocked it
   habitats: Habitat[];
+  // Every aura, with whether you've unlocked it. Missing from older servers.
+  auras?: Aura[];
   max_name_length: number;
 };
 
@@ -802,6 +869,16 @@ export const api = {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ habitat_id: habitatId }),
+      },
+    ),
+  // null takes its aura off
+  setAura: (companionId: string, auraId: string | null) =>
+    request<{ companion_id: string; aura_id: string | null }>(
+      `/api/companions/${encodeURIComponent(companionId)}/aura`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aura_id: auraId }),
       },
     ),
   // Leave out variant_id to put the companion back in its last chosen look

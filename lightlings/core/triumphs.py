@@ -272,7 +272,7 @@ def check_objectives(db: Session) -> None:
     totals = {"companions": companions, "companions_unlocked": companions,
               "companions_prestiged": companions,
               "habitats": len(get_habitats()),
-              "skins": sum(len(c.variants) for c in get_companions()),
+              "skins": sum(1 for c in get_companions() for v in c.variants if v.seal is None),
               "traits": sum(len(c.traits) for c in get_companions())}
     for seal in _seals:
         for o in seal.objectives:
@@ -362,10 +362,11 @@ class _Facts:
 
     def skins(self) -> int:
         # Colors unlock by the companion's own Bond (highest ever, so prestige keeps them)
+        # and prestiges. Skins that need a seal don't count, so seals never wait on seals.
         bond = self._bonds()
         return sum(
             1 for c in self._unlocked_companions() for v in c.variants
-            if bond[c.id].best_level >= v.bond_level
+            if v.seal is None and v.met(bond[c.id], ())
         )
 
     def traits(self) -> int:

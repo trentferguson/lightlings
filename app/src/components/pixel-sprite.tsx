@@ -14,16 +14,17 @@ type Props = {
   scale: number;
 };
 
-type Layer = { key: string; d: string; color: string; opacity: number };
+type Shape = { key: string; d: string };
 
 // "#RRGGBBAA" -> fill + opacity (react-native-svg is reliable with 6-digit hex)
-function splitAlpha(color: string): { color: string; opacity: number } {
+export function splitAlpha(color: string): { color: string; opacity: number } {
   return { color: color.slice(0, 7), opacity: parseInt(color.slice(7, 9) || 'FF', 16) / 255 };
 }
 
 // One path per palette color, made of its horizontal runs. Every native SVG element is a
-// view, so a 64x64 frame drawn as one rect per run was ~600 views; this is ~12.
-function toLayers(rows: string[], palette: string[]): Layer[] {
+// view, so a 64x64 frame drawn as one rect per run was ~600 views; this is ~12. Built from
+// the rows alone, so an animated skin's new colors each tick don't rebuild them.
+function toShapes(rows: string[]): Shape[] {
   const paths = new Map<string, string[]>();
   rows.forEach((row, y) => {
     let x = 0;
@@ -39,22 +40,19 @@ function toLayers(rows: string[], palette: string[]): Layer[] {
       x += length;
     }
   });
-  return [...paths].map(([ch, parts]) => ({
-    key: ch,
-    d: parts.join(''),
-    ...splitAlpha(palette[INDEX_CHARS.indexOf(ch)]),
-  }));
+  return [...paths].map(([ch, parts]) => ({ key: ch, d: parts.join('') }));
 }
 
 export const PixelSprite = memo(function PixelSprite({ rows, palette, width, height, scale }: Props) {
-  const layers = useMemo(() => toLayers(rows, palette), [rows, palette]);
+  const shapes = useMemo(() => toShapes(rows), [rows]);
   return (
     // react-native-svg has no shapeRendering="crispEdges"; a whole-number scale
     // keeps every run's edge on a device pixel, so there are no blurry seams anyway
     <Svg width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`}>
-      {layers.map((l) => (
-        <Path key={l.key} d={l.d} fill={l.color} fillOpacity={l.opacity} />
-      ))}
+      {shapes.map((s) => {
+        const { color, opacity } = splitAlpha(palette[INDEX_CHARS.indexOf(s.key)]);
+        return <Path key={s.key} d={s.d} fill={color} fillOpacity={opacity} />;
+      })}
     </Svg>
   );
 });

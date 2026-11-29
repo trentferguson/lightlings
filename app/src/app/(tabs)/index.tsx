@@ -308,6 +308,7 @@ export default function HomeScreen() {
                   runs={runs.data ?? []}
                   wish={wish.data?.wish ?? null}
                   habitat={active.habitat}
+                  aura={active.aura}
                   friendAway={friendAway(active.companion, companions.data?.companions ?? [])}
                   onSwap={() => setPicking(true)}
                 />
@@ -389,6 +390,7 @@ function resolveActive(data: CompanionsResponse | null) {
     companion,
     variant: companion.variants.find((v) => v.id === data?.active?.variant_id),
     habitat: data?.habitats?.find((h) => h.id === companion.habitat) ?? FALLBACK_HABITAT,
+    aura: data?.auras?.find((a) => a.id === companion.aura) ?? null,
   };
 }
 

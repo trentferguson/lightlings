@@ -5,7 +5,115 @@
 name: Robot Puppy
 unlock_level: 22
 frame_size: [64, 64]
+head: [47, 2]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink]
+
+variants:
+  - id: husky
+    name: Husky
+    bond_level: 3
+    colors:
+      "#FCF4EA": "#FFFFFF"   # plating 1 (lightest)
+      "#D4C6BD": "#E3E8EE"   # plating 2
+      "#B8ADA5": "#C4CCD6"   # plating 3
+      "#605E5F": "#7C8899"   # armor 1
+      "#4A4A49": "#626E80"   # armor 2
+      "#3C3A3A": "#4E5868"   # armor 3 (darkest)
+      "#E5FDFE": "#F2FCFF"   # visor + emblems: shine
+      "#05A28F": "#7FD4FF"   # visor + emblems
+      "#22847A": "#4FA8D8"   # visor + emblems: shade
+      "#2B534E": "#2E5E80"   # visor + emblems: dark
+      "#FF6A00": "#4FA8D8"   # stripes
+      "#FF7519": "#7FD4FF"   # stripes: light
+
+  - id: graphite
+    name: Graphite
+    bond_level: 6
+    colors:
+      "#FCF4EA": "#8C9099"   # plating 1 (lightest)
+      "#D4C6BD": "#6E727C"   # plating 2
+      "#B8ADA5": "#5A5E66"   # plating 3
+      "#605E5F": "#3A3C42"   # armor 1
+      "#4A4A49": "#2C2E33"   # armor 2
+      "#3C3A3A": "#222428"   # armor 3 (darkest)
+      "#E5FDFE": "#FFF1D6"   # visor + emblems: shine
+      "#05A28F": "#FF9A3C"   # visor + emblems
+      "#22847A": "#E0742A"   # visor + emblems: shade
+      "#2B534E": "#7A3A14"   # visor + emblems: dark
+      "#FF6A00": "#FF9A3C"   # stripes
+      "#FF7519": "#FFD25A"   # stripes: light
+
+  - id: porcelain
+    name: Porcelain
+    bond_level: 9
+    colors:
+      "#FCF4EA": "#FFFFFF"   # plating 1 (lightest)
+      "#D4C6BD": "#F2EEE8"   # plating 2
+      "#B8ADA5": "#DCD4CA"   # plating 3
+      "#605E5F": "#F5C445"   # armor 1
+      "#4A4A49": "#DCA12A"   # armor 2
+      "#3C3A3A": "#B97F1A"   # armor 3 (darkest)
+      "#E5FDFE": "#FFF0F4"   # visor + emblems: shine
+      "#05A28F": "#FF8FB1"   # visor + emblems
+      "#22847A": "#D9628A"   # visor + emblems: shade
+      "#2B534E": "#7A2E48"   # visor + emblems: dark
+      "#FF6A00": "#DCA12A"   # stripes
+      "#FF7519": "#F5C445"   # stripes: light
+
+  - id: synthwave
+    name: Synthwave
+    bond_level: 10
+    colors:
+      "#FCF4EA": "#3A2A5A"   # plating 1 (lightest)
+      "#D4C6BD": "#2C2046"   # plating 2
+      "#B8ADA5": "#221838"   # plating 3
+      "#605E5F": "#1E1630"   # armor 1
+      "#4A4A49": "#181226"   # armor 2
+      "#3C3A3A": "#120E1E"   # armor 3 (darkest)
+      "#E5FDFE": "#FFE0F0"   # visor + emblems: shine
+      "#05A28F": "#FF2E88"   # visor + emblems
+      "#22847A": "#C41E6A"   # visor + emblems: shade
+      "#2B534E": "#5A0E30"   # visor + emblems: dark
+      "#FF6A00": "#FF2E88"   # stripes
+      "#FF7519": "#FF6AB0"   # stripes: light
+    animate:
+      - kind: cycle
+        colors:
+          "#FF6A00": ["#FF2E88", "#7DF9FF"]   # stripes
+          "#FF7519": ["#FF6AB0", "#B8FFFF"]   # stripes: light
+        ms: 900
+        fade_ms: 400
+      - kind: pulse
+        to:
+          "#E5FDFE": "#F0FFFF"   # visor + emblems: shine
+          "#05A28F": "#7DF9FF"   # visor + emblems
+          "#22847A": "#3BC9D4"   # visor + emblems: shade
+          "#2B534E": "#1A5A60"   # visor + emblems: dark
+        ms: 1800
+
+  - id: glitched
+    name: Glitched
+    prestige: 1
+    bond_level: 5
+    colors:
+      "#FCF4EA": "#F0F4F8"   # plating 1 (lightest)
+      "#D4C6BD": "#CCD4DE"   # plating 2
+      "#B8ADA5": "#AEB8C4"   # plating 3
+    animate:
+      - kind: cycle
+        colors:
+          "#E5FDFE": ["#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#E5FDFE", "#FFE0F0", "#F0FFFF", "#FFFDE0", "#E5FDFE", "#FFE0F0", "#F2E6FF"]   # visor + emblems: shine
+          "#05A28F": ["#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#05A28F", "#FF2E88", "#7DF9FF", "#FFE600", "#05A28F", "#FF2E88", "#9B5CE0"]   # visor + emblems
+          "#22847A": ["#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#22847A", "#C41E6A", "#3BC9D4", "#C9B400", "#22847A", "#C41E6A", "#7A3EB8"]   # visor + emblems: shade
+          "#2B534E": ["#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#2B534E", "#5A0E30", "#1A5A60", "#5A5000", "#2B534E", "#5A0E30", "#3A1A5A"]   # visor + emblems: dark
+        ms: 100
+        fade_ms: 0
+      - kind: flash
+        color: "#2A2840"
+        colors: ["#FCF4EA", "#D4C6BD", "#B8ADA5"]
+        every_ms: 3000
+        ms: 80
+        times: 2
 
 specialty: [mission]
 
