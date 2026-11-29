@@ -16,7 +16,9 @@ from pydantic import BaseModel, field_validator
 
 from .catalog import get_content_dir
 from .db.preferences import get_preference, set_preference
+from .skin_effects import SkinEffect
 from .traits import TraitDef, check_unique_ids
+from .unlocks import Unlock
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +71,14 @@ def _validate_lines(lines: dict[str, list[str]]) -> dict[str, list[str]]:
     return lines
 
 
-class VariantDef(BaseModel):
+class VariantDef(Unlock):
+    # Unlocks by this companion's own Bond (bond_level), prestiges and/or a seal
     id: str
     name: str
-    # Unlocks by the companion's own Bond level, not player level
-    bond_level: int
     # Original color -> replacement, e.g. "#FFFFFF": "#FFE9A8"
     colors: dict[str, str]
+    # Makes it an animated skin (core/skin_effects.py)
+    animate: list[SkinEffect] = []
 
     @field_validator("colors")
     @classmethod
@@ -234,12 +237,14 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
         for name, rows in zip(config.frames, frame_rows, strict=True)
     ]
 
-    # Catch typos in variant color maps
+    # Catch typos in variant color maps and animations
     for variant in config.variants:
         unused = set(variant.colors) - set(palette)
+        for effect in variant.animate:
+            unused |= effect.colors_used() - set(palette)
         if unused:
             raise ValueError(
-                f"{folder.name}: variant '{variant.id}' maps colors not in sheet.png: "
+                f"{folder.name}: variant '{variant.id}' uses colors not in sheet.png: "
                 f"{sorted(unused)}"
             )
 

@@ -33,6 +33,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { HabitatSky, HabitatStage } from '@/components/habitat-scene';
 import type {
+  Aura,
   BondLogEntry,
   CompanionData,
   CompanionVariant,
@@ -79,6 +80,7 @@ type Props = {
   runs: BondLogEntry[];
   wish: Wish | null;
   habitat: Habitat;
+  aura?: Aura | null;
   // Its expedition friend's name while they're away on one - it misses them
   friendAway?: string | null;
   onSwap: () => void;
@@ -92,6 +94,7 @@ export function CompanionHero({
   runs,
   wish,
   habitat,
+  aura = null,
   friendAway = null,
   onSwap,
 }: Props) {
@@ -249,6 +252,7 @@ export function CompanionHero({
             <Companion
               companion={companion}
               variant={variant}
+              aura={aura}
               celebrate={celebrate + hops}
               onPress={onPress}
               asleep={asleep}

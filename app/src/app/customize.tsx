@@ -1,6 +1,7 @@
-// The active companion's dressing room: preview it, pick its skin and habitat, set out
-// the trinkets it shows off, and see how its Bond is growing. Skins unlock by Bond,
-// habitats by player level; locked ones can be tried on in the preview. Trinkets go on
+// The active companion's dressing room: preview it, pick its skin, habitat and aura, set
+// out the trinkets it shows off, and see how its Bond is growing. Skins unlock by Bond
+// (some by prestige or a seal), habitats by player level, auras account-wide by whatever
+// auras.yaml says; locked ones can be tried on in the preview. Trinkets go on
 // right in the preview: tap a "+" beside the companion (or a trinket already there) to
 // pick from your shelf. At max Bond it can be prestiged here. (Choosing *which*
 // companion is the picker sheet on Home - companion-sheet.tsx.)
@@ -31,6 +32,7 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
 import {
   api,
+  type Aura,
   type CompanionData,
   type CompanionsResponse,
   type CompanionVariant,
@@ -63,6 +65,7 @@ export default function CustomizeScreen() {
   // A locked skin / habitat being "tried on" in the preview (never equipped)
   const [tryingSkin, setTryingSkin] = useState<string | null>(null);
   const [tryingHabitat, setTryingHabitat] = useState<string | null>(null);
+  const [tryingAura, setTryingAura] = useState<string | null>(null);
   const [hop, setHop] = useState(0);
   const [choosing, setChoosing] = useState<DisplaySpot | null>(null);
   const [spotNote, setSpotNote] = useState(false);
@@ -75,6 +78,7 @@ export default function CustomizeScreen() {
   const active = data?.active;
   const companion = data?.companions.find((c) => c.id === active?.companion_id);
   const habitats = data?.habitats ?? [];
+  const auras = data?.auras ?? [];
 
   // Skins, habitats, names and trinkets: the change shows (with a hop) the moment you tap,
   // and saves behind it. Saves run one at a time in tap order; once the last one lands the
@@ -114,6 +118,15 @@ export default function CustomizeScreen() {
     save(
       withCompanion(companion.id, (c) => ({ ...c, habitat: habitat.id })),
       () => api.setHabitat(companion.id, habitat.id),
+    );
+  };
+  // null takes it off
+  const wearAura = (aura: Aura | null) => {
+    if (!companion) return;
+    setTryingAura(null);
+    save(
+      withCompanion(companion.id, (c) => ({ ...c, aura: aura?.id ?? null })),
+      () => api.setAura(companion.id, aura?.id ?? null),
     );
   };
   const rename = (name: string | null) => {
@@ -179,6 +192,8 @@ export default function CustomizeScreen() {
   const trialSkin = companion?.variants.find((v) => v.id === tryingSkin);
   const home = habitats.find((h) => h.id === companion?.habitat) ?? FALLBACK_HABITAT;
   const trialHabitat = habitats.find((h) => h.id === tryingHabitat);
+  const wornAura = auras.find((a) => a.id === companion?.aura) ?? null;
+  const trialAura = auras.find((a) => a.id === tryingAura);
 
   return (
     <Screen nativeHeader refreshing={companions.refreshing} onRefresh={refresh}>
@@ -197,15 +212,22 @@ export default function CustomizeScreen() {
             companion={companion}
             variant={trialSkin ?? wearing}
             habitat={trialHabitat ?? home}
+            aura={trialAura ?? wornAura}
             hop={hop}
             onAddTrinket={openSpot}
             onTrinketPress={openTrinket}
             onLockedSpot={showLockedSpot}
             lockNote={
               trialSkin ? (
-                <LockNote kind="bond" level={trialSkin.bond_level} />
+                needsMoreThanBond(trialSkin) ? (
+                  <RuleNote label={trialSkin.unlock_label} />
+                ) : (
+                  <LockNote kind="bond" level={trialSkin.bond_level} />
+                )
               ) : trialHabitat ? (
                 <LockNote kind="level" level={trialHabitat.unlock_level} />
+              ) : trialAura ? (
+                <RuleNote label={trialAura.unlock_label} />
               ) : spotNote ? (
                 <PrestigeNote name={companion.name} />
               ) : null
@@ -285,6 +307,38 @@ export default function CustomizeScreen() {
             </>
           )}
 
+          {auras.length > 0 && (
+            <>
+              <View style={styles.section}>
+                <SectionHeader plain title="Auras" />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
+                  Earn an aura once and any companion can wear it. Tap a locked one to try it on.
+                </ThemedText>
+              </View>
+              <View style={styles.grid}>
+                <AuraCard
+                  companion={companion}
+                  variant={wearing}
+                  aura={null}
+                  wearing={!wornAura}
+                  tryingOn={false}
+                  onPress={() => wearAura(null)}
+                />
+                {auras.map((aura) => (
+                  <AuraCard
+                    key={aura.id}
+                    companion={companion}
+                    variant={wearing}
+                    aura={aura}
+                    wearing={aura.id === wornAura?.id}
+                    tryingOn={aura.id === tryingAura}
+                    onPress={() => (aura.unlocked ? wearAura(aura) : toggleTry(setTryingAura, aura.id))}
+                  />
+                ))}
+              </View>
+            </>
+          )}
+
           <BondLog key={companion.id} companionId={companion.id} companionName={companion.name} />
         </>
       )}
@@ -296,6 +350,7 @@ function Preview({
   companion,
   variant,
   habitat,
+  aura,
   hop,
   onAddTrinket,
   onTrinketPress,
@@ -305,6 +360,7 @@ function Preview({
   companion: CompanionData;
   variant?: CompanionVariant;
   habitat: Habitat;
+  aura: Aura | null;
   hop: number;
   onAddTrinket: (spot: DisplaySpot) => void;
   onTrinketPress: (trinket: Trinket) => void;
@@ -320,7 +376,7 @@ function Preview({
         display={companion.display}
         onTrinketPress={onTrinketPress}>
         <View style={styles.sprite}>
-          <Companion companion={companion} variant={variant} celebrate={hop} />
+          <Companion companion={companion} variant={variant} aura={aura} celebrate={hop} />
         </View>
         <DisplaySlots
           display={companion.display}
@@ -545,6 +601,23 @@ function LockNote({ kind, level }: { kind: 'bond' | 'level'; level: number }) {
   );
 }
 
+// A skin that also needs a prestige or a seal (older servers send neither)
+function needsMoreThanBond(variant: CompanionVariant) {
+  return !!variant.prestige || !!variant.seal;
+}
+
+// For locks that aren't a single number: "Prestige 1", "Lone Wolf seal"
+function RuleNote({ label }: { label: string | null }) {
+  return (
+    <>
+      <PixelStar scale={2} color={Colors.accent} />
+      <ThemedText type="small" themeColor="accent">
+        {label ? `Unlocks with ${label}` : 'Locked'}
+      </ThemedText>
+    </>
+  );
+}
+
 function Swatch({
   companion,
   variant,
@@ -567,7 +640,7 @@ function Swatch({
       accessibilityLabel={
         variant.unlocked
           ? `${variant.name}${equipped ? ', equipped' : ''}`
-          : `${variant.name}, locked until Bond ${variant.bond_level}. Tap to try it on.`
+          : `${variant.name}, locked until ${variant.unlock_label ?? `Bond ${variant.bond_level}`}. Tap to try it on.`
       }
       style={({ pressed }) => [styles.third, pressed && styles.pressed]}>
       <Card style={[styles.swatch, equipped && styles.equipped, tryingOn && styles.tryingSkin]}>
@@ -579,6 +652,10 @@ function Swatch({
         </ThemedText>
         {equipped ? (
           <Tag label="Wearing" color={Colors.arc} style={styles.centered} />
+        ) : !variant.unlocked && needsMoreThanBond(variant) ? (
+          <ThemedText type="small" themeColor="accent" numberOfLines={1}>
+            {variant.unlock_label}
+          </ThemedText>
         ) : !variant.unlocked ? (
           <View style={styles.req}>
             <PixelHeart fill={1} scale={2} />
@@ -586,6 +663,59 @@ function Swatch({
               {variant.bond_level}
             </ThemedText>
           </View>
+        ) : (
+          <ThemedText type="small" themeColor="textMuted">
+            Tap to wear
+          </ThemedText>
+        )}
+      </Card>
+    </Pressable>
+  );
+}
+
+// `aura` null = the "None" card
+function AuraCard({
+  companion,
+  variant,
+  aura,
+  wearing,
+  tryingOn,
+  onPress,
+}: {
+  companion: CompanionData;
+  variant?: CompanionVariant;
+  aura: Aura | null;
+  wearing: boolean;
+  tryingOn: boolean;
+  onPress: () => void;
+}) {
+  const name = aura?.name ?? 'None';
+  const lock = aura && !aura.unlocked ? (aura.unlock_label ?? 'Locked') : null;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={wearing}
+      accessibilityRole="button"
+      accessibilityState={{ selected: wearing }}
+      accessibilityLabel={
+        lock
+          ? `${name}, unlocks with ${lock}. Tap to try it on.`
+          : `${name}${wearing ? ', wearing' : ''}`
+      }
+      style={({ pressed }) => [styles.third, pressed && styles.pressed]}>
+      <Card style={[styles.swatch, wearing && styles.equipped, tryingOn && styles.visiting]}>
+        <View style={[styles.auraThumb, lock !== null && styles.locked]}>
+          <Companion companion={companion} variant={variant} aura={aura} scale={SWATCH_SCALE} still />
+        </View>
+        <ThemedText type="small" themeColor={wearing ? 'arc' : 'text'} numberOfLines={1}>
+          {name}
+        </ThemedText>
+        {wearing ? (
+          <Tag label="Wearing" color={Colors.arc} style={styles.centered} />
+        ) : lock ? (
+          <ThemedText type="small" themeColor="accent" numberOfLines={1}>
+            {lock}
+          </ThemedText>
         ) : (
           <ThemedText type="small" themeColor="textMuted">
             Tap to wear
@@ -757,6 +887,8 @@ const styles = StyleSheet.create({
   centered: { alignSelf: 'center' },
   req: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },
   habitatCard: { gap: Spacing.two, padding: Spacing.two },
+  // Room above the sprite for auras that sit over its head (a halo)
+  auraThumb: { paddingTop: Spacing.two },
   thumb: { height: THUMB_HEIGHT, borderRadius: Radius.md, overflow: 'hidden' },
   lockedThumb: { opacity: 0.45 },
   habitatFooter: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

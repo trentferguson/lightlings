@@ -650,7 +650,7 @@ def test_prestige():
 
     # Skins, expedition strength and the second display spot come with it
     crow = next(c for c in get_companions() if c.id == "crow")
-    assert all(v["unlocked"] for v in variant_views(crow, bond_of("crow")))
+    assert all(v["unlocked"] for v in variant_views(crow, bond_of("crow"), ()))
     with session_scope() as db:
         assert preview(db, dungeon, ["crow"], now) == chance_before
     with pytest.raises(DisplayError, match="one spot"):

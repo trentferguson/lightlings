@@ -13,8 +13,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { AuraLayer } from '@/components/companion-aura';
 import { PixelSprite } from '@/components/pixel-sprite';
-import type { CompanionData, CompanionVariant } from '@/lib/api';
+import type { Aura, CompanionData, CompanionVariant } from '@/lib/api';
+import { AURA_KINDS, auraGeometry, STILL_MS } from '@/lib/auras';
+import { animatedPalette, isAnimated, SKIN_FPS } from '@/lib/skin-animation';
 
 // Target on-screen size; the actual scale is the nearest whole number so pixels
 // stay square (64px sprite -> 3x, 32px -> 6x)
@@ -45,7 +48,22 @@ type Props = {
   // Frozen on its first frame: for lists of companions (the picker, skin swatches),
   // where only one needs to move and each animated one costs every frame it has
   still?: boolean;
+  // Drawn around it (lib/auras.ts). Only where it lives: Home and Customize.
+  aura?: Aura | null;
 };
+
+// Milliseconds since it started, ticking at `fps` while `running` - drives animated skins
+// and auras together, so a companion with both re-renders once a tick, not twice
+function useClock(running: boolean, fps: number) {
+  const [t, setT] = useState(STILL_MS);
+  useEffect(() => {
+    if (!running) return;
+    const start = Date.now() - STILL_MS;
+    const tick = setInterval(() => setT(Date.now() - start), 1000 / fps);
+    return () => clearInterval(tick);
+  }, [running, fps]);
+  return running ? t : STILL_MS;
+}
 
 export function Companion({
   companion,
@@ -57,6 +75,7 @@ export function Companion({
   asleep = false,
   happy = false,
   still = false,
+  aura = null,
 }: Props) {
   const scale = scaleProp ?? Math.max(1, Math.round(DISPLAY_SIZE / companion.width));
   // Silhouettes stay still, same as when the user asks for reduced motion
@@ -77,6 +96,23 @@ export function Companion({
       }),
     [companion.palette, variant, silhouette],
   );
+  const animatedSkin = !silhouette && isAnimated(variant);
+  const drawAura = silhouette ? undefined : aura ? AURA_KINDS[aura.kind] : undefined;
+  // Without motion the skin holds its own colors and the aura a still frame
+  const t = useClock(!reduceMotion && (animatedSkin || !!drawAura), SKIN_FPS);
+  const livePalette = useMemo(
+    () => (animatedSkin && variant && !reduceMotion ? animatedPalette(palette, variant, t) : palette),
+    [animatedSkin, variant, reduceMotion, palette, t],
+  );
+  const geometry = useMemo(
+    () => auraGeometry((companion.frames.find((f) => f.name === 'idle') ?? companion.frames[0]).rows),
+    [companion.frames],
+  );
+  const auraFrame = useMemo(
+    () => (drawAura && aura ? drawAura(t, geometry, aura.colors) : null),
+    [drawAura, aura, t, geometry],
+  );
+
   // A pose held by repeating a frame in the sheet is still only drawn once: each frame maps
   // to a layer, and identical frames share one
   const layers = useMemo(() => {
@@ -178,19 +214,26 @@ export function Companion({
     <Pressable onPress={onPress} disabled={!onPress} accessibilityLabel={companion.name}>
       <Animated.View
         style={[{ width: companion.width * scale, height: companion.height * scale }, liftStyle]}>
+        {auraFrame && (
+          <AuraLayer pixels={auraFrame.back} width={companion.width} height={companion.height} scale={scale} />
+        )}
         {shown.map(({ frame, layer }) => (
           <View
             key={layer}
             style={[StyleSheet.absoluteFill, { opacity: layer === currentLayer ? 1 : 0 }]}>
             <PixelSprite
               rows={frame.rows}
-              palette={palette}
+              // Hidden frames keep the still palette, so only the one on show redraws
+              palette={layer === currentLayer ? livePalette : palette}
               width={companion.width}
               height={companion.height}
               scale={scale}
             />
           </View>
         ))}
+        {auraFrame && (
+          <AuraLayer pixels={auraFrame.front} width={companion.width} height={companion.height} scale={scale} />
+        )}
       </Animated.View>
     </Pressable>
   );

@@ -1,0 +1,27 @@
+# Auras: an effect drawn around a companion on Home and Customize. Account-wide: unlock
+# one once and any companion can wear it (one each). Pick one on Customize.
+#
+# Restart the backend after editing (the server log lists what loaded).
+#
+# Fields:
+#   id, name          id is what's saved (never change it); name is shown in the app
+#   description       one line for the picker
+#   kind              what the app draws (app/src/lib/auras.ts):
+#                       halo   a ring above its head with a light running around it
+#                              colors: [ring shadow, ring highlight]
+#                     A new kind needs app code: a drawer in auras.ts + AURA_KINDS in
+#                     lightlings/core/auras.py
+#   colors            optional, overrides the kind's own colors (#RRGGBB or #RRGGBBAA)
+#
+# Unlocks (all optional - every one given must be met; none = free for everyone):
+#   player_level      your level
+#   bond_level        Bond your best companion has ever reached
+#   prestige          prestiges your most-prestiged companion has
+#   seal              a seal id from triumphs/seals.yaml, completed
+
+auras:
+  - id: prestige-halo
+    name: Prestige halo
+    description: A gold ring with a light running around it.
+    kind: halo
+    prestige: 1
