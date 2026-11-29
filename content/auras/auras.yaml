@@ -9,6 +9,26 @@
 #   kind              what the app draws (app/src/lib/auras.ts):
 #                       halo   a ring above its head with a light running around it
 #                              colors: [ring shadow, ring highlight]
+#                       twinkle       star glints popping in and out around it
+#                                     colors: [star, glint]
+#                       fireflies     glowing dots drifting around it, front and behind
+#                                     colors: [glow, core]
+#                       petals        tumbling petals falling past it
+#                                     colors: [petal, petal shade]
+#                       arc-crackle   lightning bolts leaping off its outline
+#                                     colors: [arc, core]
+#                       engram-orbit  an engram circling it with a trail
+#                                     colors: [engram, highlight, shadow]
+#                       void-wisps    a dark rim with wisps rising off it
+#                                     colors: [wisp, bright]
+#                       strand-weave  two threads spiralling around it
+#                                     colors: [thread, glint]
+#                       afterimage    fading copies of it trailing behind
+#                                     colors: [nearest echo, farthest echo]
+#                       kindled       little flames licking up off the top of its outline
+#                                     colors: [flame base, flame middle, flame tip, ember]
+#                       frozen-moment shards circling it that stop dead for a beat
+#                                     colors: [shard, shard shade, frost]
 #                     A new kind needs app code: a drawer in auras.ts + AURA_KINDS in
 #                     lightlings/core/auras.py
 #   colors            optional, overrides the kind's own colors (#RRGGBB or #RRGGBBAA)
@@ -26,3 +46,54 @@ auras:
     description: A gold ring with a light running around it.
     kind: halo
     prestige: 1
+
+# Unlocks not decided yet - these are free for everyone until they get one
+  - id: twinkle
+    name: Twinkle
+    description: Little stars that glint around it.
+    kind: twinkle
+
+  - id: fireflies
+    name: Fireflies
+    description: A few glowing friends drifting about.
+    kind: fireflies
+
+  - id: falling-petals
+    name: Falling petals
+    description: Petals tumbling down around it.
+    kind: petals
+
+  - id: arc-crackle
+    name: Arc crackle
+    description: Lightning leaping off its edges.
+    kind: arc-crackle
+
+  - id: engram-orbit
+    name: Engram orbit
+    description: A legendary engram circling it.
+    kind: engram-orbit
+
+  - id: void-wisps
+    name: Void wisps
+    description: A dark glow with wisps rising off it.
+    kind: void-wisps
+
+  - id: strand-weave
+    name: Strand weave
+    description: Green threads woven around it.
+    kind: strand-weave
+
+  - id: afterimage
+    name: Afterimage
+    description: Echoes of itself trailing behind.
+    kind: afterimage
+
+  - id: kindled
+    name: Kindled
+    description: Little flames licking up off its back.
+    kind: kindled
+
+  - id: frozen-moment
+    name: Frozen moment
+    description: Ice shards circle it, then time stops.
+    kind: frozen-moment

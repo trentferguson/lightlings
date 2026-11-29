@@ -24,7 +24,10 @@ logger = logging.getLogger(__name__)
 AURAS_KEY = "companion_auras"
 
 # What the app can draw. Keep in sync with AURA_KINDS in app/src/lib/auras.ts.
-AURA_KINDS = {"halo"}
+AURA_KINDS = {
+    "halo", "twinkle", "fireflies", "petals", "arc-crackle", "engram-orbit", "void-wisps",
+    "strand-weave", "afterimage", "kindled", "frozen-moment",
+}
 
 
 class AuraDef(AccountUnlock):

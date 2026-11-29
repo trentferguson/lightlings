@@ -109,8 +109,9 @@ export function Companion({
       auraGeometry(
         (companion.frames.find((f) => f.name === 'idle') ?? companion.frames[0]).rows,
         companion.head,
+        companion.palette,
       ),
-    [companion.frames, companion.head],
+    [companion.frames, companion.head, companion.palette],
   );
   const auraFrame = useMemo(
     () => (drawAura && aura ? drawAura(t, geometry, aura.colors) : null),
