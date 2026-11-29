@@ -8,6 +8,106 @@ frame_size: [64, 64]
 frames: [idle, idle, idle, idle, blink]   # wings down, half up, up, half up; blink
 idle_ms: 150   # a quick flutter: one flap every 0.6s
 
+variants:
+  - id: snow
+    name: Snow
+    bond_level: 3
+    colors:
+      "#E7F4FD": "#FFFFFF"   # wings 1 (lightest) + antennae
+      "#C6E6FC": "#EEF2F6"   # wings 2 + antennae
+      "#9FD3FC": "#D8DEE6"   # wings 3
+      "#E2C0FA": "#E6EAF0"   # wing edges 1
+      "#C78AF8": "#C6CCD6"   # wing edges 2
+      "#A176F5": "#A6AEBA"   # wing edges 3
+      "#6474D5": "#9AA2B0"   # body 1 (back spots)
+      "#383294": "#7C8494"   # body 2
+      "#2D277F": "#666E7E"   # body 3
+      "#251C62": "#545B6A"   # body 4
+      "#1C164B": "#434957"   # body 5 (darkest)
+
+  - id: sulphur
+    name: Sulphur
+    bond_level: 6
+    colors:
+      "#E7F4FD": "#FFFBD6"   # wings 1 (lightest) + antennae
+      "#C6E6FC": "#FFF29A"   # wings 2 + antennae
+      "#9FD3FC": "#F5DD5C"   # wings 3
+      "#E2C0FA": "#FFC27A"   # wing edges 1
+      "#C78AF8": "#FF9A3C"   # wing edges 2
+      "#A176F5": "#E0742A"   # wing edges 3
+      "#6474D5": "#C9954E"   # body 1 (back spots)
+      "#383294": "#A87838"   # body 2
+      "#2D277F": "#8A6028"   # body 3
+      "#251C62": "#704C1E"   # body 4
+      "#1C164B": "#5A3C16"   # body 5 (darkest)
+
+  - id: opal
+    name: Opal
+    bond_level: 9
+    colors:
+      "#E7F4FD": "#FFFFFF"   # wings 1 (lightest) + antennae
+      "#C6E6FC": "#F0F4FF"   # wings 2 + antennae
+      "#9FD3FC": "#DCE6F5"   # wings 3
+      "#E2C0FA": "#FFD6E8"   # wing edges 1
+      "#C78AF8": "#C8F0FF"   # wing edges 2
+      "#A176F5": "#D8C8FF"   # wing edges 3
+      "#6474D5": "#E6DDF5"   # body 1 (back spots)
+      "#383294": "#C8BEE0"   # body 2
+      "#2D277F": "#AA9FC8"   # body 3
+      "#251C62": "#8E84AE"   # body 4
+      "#1C164B": "#766C96"   # body 5 (darkest)
+
+  - id: lantern
+    name: Lantern
+    bond_level: 10
+    colors:
+      "#E7F4FD": "#FFF0C8"   # wings 1 (lightest) + antennae
+      "#C6E6FC": "#FFD98A"   # wings 2 + antennae
+      "#9FD3FC": "#F5B95C"   # wings 3
+      "#E2C0FA": "#FFB070"   # wing edges 1
+      "#C78AF8": "#F08A3C"   # wing edges 2
+      "#A176F5": "#C4622A"   # wing edges 3
+      "#6474D5": "#8A5A2E"   # body 1 (back spots)
+      "#383294": "#5E3A1E"   # body 2
+      "#2D277F": "#4A2E18"   # body 3
+      "#251C62": "#3A2412"   # body 4
+      "#1C164B": "#2C1A0C"   # body 5 (darkest)
+    animate:
+      - kind: pulse
+        to:
+          "#E7F4FD": "#FFFFFF"   # wings 1 (lightest) + antennae
+          "#C6E6FC": "#FFF4D6"   # wings 2 + antennae
+          "#9FD3FC": "#FFE2A8"   # wings 3
+        ms: 2400
+      - kind: pulse
+        to:
+          "#6474D5": "#FFE07A"   # body 1 (back spots)
+        ms: 2400
+
+  - id: aurora
+    name: Aurora
+    prestige: 1
+    bond_level: 5
+    colors:
+      "#E7F4FD": "#2E3A5A"   # wings 1 (lightest) + antennae
+      "#C6E6FC": "#26304C"   # wings 2 + antennae
+      "#9FD3FC": "#1E263E"   # wings 3
+      "#E2C0FA": "#B8FFD8"   # wing edges 1
+      "#C78AF8": "#4AD68A"   # wing edges 2
+      "#A176F5": "#2E9E66"   # wing edges 3
+    animate:
+      - kind: cycle
+        colors:
+          "#E7F4FD": ["#7DFFB0", "#7FF5F0", "#C8A6FF"]   # wings 1 (lightest) + antennae
+          "#C6E6FC": ["#4AD68A", "#3BB8C0", "#8A62E0"]   # wings 2 + antennae
+          "#9FD3FC": ["#2E9E66", "#2A8A96", "#6644B8"]   # wings 3
+          "#E2C0FA": ["#D6FFE8", "#E0FFFF", "#F0E6FF"]   # wing edges 1
+          "#C78AF8": ["#B8FFD8", "#9FF5FF", "#E0CCFF"]   # wing edges 2
+          "#A176F5": ["#7DFFB0", "#5FE0E0", "#B48CFF"]   # wing edges 3
+        ms: 1800
+        fade_ms: 1300
+        stagger_ms: 300
+
 specialty: [exotic-mission]
 
 traits:
