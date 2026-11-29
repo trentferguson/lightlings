@@ -10,6 +10,95 @@ frame_size: [64, 64]
 frames: [idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, blink]
 idle_ms: [1100, 1100, 1100, 1100, 90, 110, 90, 90, 90, 110, 90]
 
+variants:
+  - id: timber
+    name: Timber
+    bond_level: 3
+    colors:
+      "#968980": "#A8927A"   # coat 1 (lightest)
+      "#8A817E": "#9A846C"   # coat 2
+      "#857C79": "#8E7962"   # coat 3
+      "#686363": "#6E5E4E"   # coat 4
+      "#4D4A49": "#54483C"   # coat 5
+      "#464344": "#4A3F35"   # coat 6 (darkest)
+      "#DDCDBB": "#E8D6BE"   # underfur
+      "#FEEE04": "#FFD25A"   # eyes
+
+  - id: black-wolf
+    name: Black Wolf
+    bond_level: 6
+    colors:
+      "#968980": "#4A474E"   # coat 1 (lightest)
+      "#8A817E": "#423F46"   # coat 2
+      "#857C79": "#3C3940"   # coat 3
+      "#686363": "#2C2A30"   # coat 4
+      "#4D4A49": "#222026"   # coat 5
+      "#464344": "#1E1C22"   # coat 6 (darkest)
+      "#DDCDBB": "#6E6A70"   # underfur
+      "#FEEE04": "#FFE07A"   # eyes
+
+  - id: blood-moon
+    name: Blood Moon
+    bond_level: 9
+    colors:
+      "#968980": "#6E2A34"   # coat 1 (lightest)
+      "#8A817E": "#62242E"   # coat 2
+      "#857C79": "#581F29"   # coat 3
+      "#686363": "#40161E"   # coat 4
+      "#4D4A49": "#301016"   # coat 5
+      "#464344": "#280C12"   # coat 6 (darkest)
+      "#DDCDBB": "#E07070"   # underfur
+      "#FEEE04": "#FF3B3B"   # eyes
+
+  - id: howling-moon
+    name: Howling Moon
+    bond_level: 10
+    colors:
+      "#968980": "#AEBCD4"   # coat 1 (lightest)
+      "#8A817E": "#A2B1CC"   # coat 2
+      "#857C79": "#96A6C4"   # coat 3
+      "#686363": "#7A8AAA"   # coat 4
+      "#4D4A49": "#62729A"   # coat 5
+      "#464344": "#58688E"   # coat 6 (darkest)
+      "#DDCDBB": "#E6EEFA"   # underfur
+      "#FEEE04": "#BFE8FF"   # eyes
+    animate:
+      - kind: shimmer
+        order: ["#DDCDBB", "#968980", "#8A817E", "#857C79", "#686363", "#4D4A49", "#464344"]
+        strength: 0.95
+        color: "#F2FAFF"
+        every_ms: 3200
+        ms: 1600
+      - kind: pulse
+        to:
+          "#FEEE04": "#FFFFFF"   # eyes
+        ms: 1600
+
+  - id: spirit-walker
+    name: Spirit Walker
+    prestige: 1
+    bond_level: 5            # Bond 5 again, after prestiging
+    colors:
+      "#968980": "#BDF5ECCC"   # coat 1 (lightest)
+      "#8A817E": "#A6EFE2CC"   # coat 2
+      "#857C79": "#8DE3D8CC"   # coat 3
+      "#686363": "#6FC9C2CC"   # coat 4
+      "#4D4A49": "#52ABA8CC"   # coat 5
+      "#464344": "#3E8F8FCC"   # coat 6 (darkest)
+      "#DDCDBB": "#E9FFFBDD"   # underfur
+      "#FEEE04": "#FFFFFF"   # eyes
+    animate:
+      - kind: pulse
+        to:
+          "#968980": "#BDF5EC55"   # coat 1 (lightest)
+          "#8A817E": "#A6EFE255"   # coat 2
+          "#857C79": "#8DE3D855"   # coat 3
+          "#686363": "#6FC9C255"   # coat 4
+          "#4D4A49": "#52ABA855"   # coat 5
+          "#464344": "#3E8F8F55"   # coat 6 (darkest)
+        ms: 2600
+        stagger_ms: 120
+
 specialty: [solo-op]
 
 traits:
