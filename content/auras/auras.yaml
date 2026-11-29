@@ -47,53 +47,62 @@ auras:
     kind: halo
     prestige: 1
 
-# Unlocks not decided yet - these are free for everyone until they get one
   - id: twinkle
     name: Twinkle
     description: Little stars that glint around it.
     kind: twinkle
+    player_level: 3
 
   - id: fireflies
     name: Fireflies
     description: A few glowing friends drifting about.
     kind: fireflies
+    player_level: 10
 
   - id: falling-petals
     name: Falling petals
     description: Petals tumbling down around it.
     kind: petals
+    player_level: 14
 
   - id: arc-crackle
     name: Arc crackle
     description: Lightning leaping off its edges.
     kind: arc-crackle
+    player_level: 18
 
   - id: engram-orbit
     name: Engram orbit
     description: A legendary engram circling it.
     kind: engram-orbit
+    player_level: 25
 
   - id: void-wisps
     name: Void wisps
     description: A dark glow with wisps rising off it.
     kind: void-wisps
+    player_level: 32
 
   - id: strand-weave
     name: Strand weave
     description: Green threads woven around it.
     kind: strand-weave
+    player_level: 38
 
   - id: afterimage
     name: Afterimage
     description: Echoes of itself trailing behind.
     kind: afterimage
+    player_level: 1
 
   - id: kindled
     name: Kindled
     description: Little flames licking up off its back.
     kind: kindled
+    player_level: 42
 
   - id: frozen-moment
     name: Frozen moment
     description: Ice shards circle it, then time stops.
     kind: frozen-moment
+    player_level: 45

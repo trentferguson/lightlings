@@ -1,18 +1,22 @@
 // The active companion's dressing room: preview it, pick its skin, habitat and aura, set
 // out the trinkets it shows off, and see how its Bond is growing. Skins unlock by Bond
 // (some by prestige or a seal), habitats by player level, auras account-wide by whatever
-// auras.yaml says; locked ones can be tried on in the preview. Trinkets go on
+// auras.yaml says; locked ones can be tried on in the preview. Auras are picked in a sheet
+// (aura-sheet.tsx) from a row between Skins and Habitats; opening it scrolls the preview
+// back into view above the sheet. Trinkets go on
 // right in the preview: tap a "+" beside the companion (or a trinket already there) to
 // pick from your shelf. At max Bond it can be prestiged here. (Choosing *which*
 // companion is the picker sheet on Home - companion-sheet.tsx.)
 import * as Haptics from '@/lib/haptics';
 import { Stack } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
+import { AuraSheet, AuraSwatch, ROW_FPS, useAuraGeometry } from '@/components/aura-sheet';
 import { BondHearts } from '@/components/bond-hearts';
 import { BondLog } from '@/components/bond-log';
-import { Companion } from '@/components/companion';
+import { Companion, useClock } from '@/components/companion';
 import { DisplaySlots } from '@/components/display-slots';
 import { BestFriend, bestFriendOf } from '@/components/friendship';
 import { NameEditor } from '@/components/name-editor';
@@ -68,6 +72,12 @@ export default function CustomizeScreen() {
   const [tryingAura, setTryingAura] = useState<string | null>(null);
   const [hop, setHop] = useState(0);
   const [choosing, setChoosing] = useState<DisplaySpot | null>(null);
+  const [pickingAura, setPickingAura] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef<number | null>(null);
+  const previewRef = useRef<ComponentRef<typeof View>>(null);
+  // Where the preview sits on screen before any scrolling
+  const previewRestTop = useRef<number | null>(null);
   const [spotNote, setSpotNote] = useState(false);
   const spotNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -183,6 +193,19 @@ export default function CustomizeScreen() {
     collection.reload();
     return companions.reload();
   };
+  // The aura sheet covers the bottom half and tries auras on in the preview, so opening it
+  // scrolls back until the preview is where it sat when the page loaded
+  const openAuras = () => {
+    Haptics.selectionAsync();
+    setTryingAura(null);
+    setPickingAura(true);
+    const y = scrollY.current;
+    const rest = previewRestTop.current;
+    if (y === null || rest === null) return;
+    previewRef.current?.measureInWindow((_x, top) => {
+      if (top < rest - 1) scrollRef.current?.scrollTo({ y: y - (rest - top), animated: true });
+    });
+  };
   const toggleTry = (set: (fn: (id: string | null) => string | null) => void, id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     set((current) => (current === id ? null : id));
@@ -196,7 +219,14 @@ export default function CustomizeScreen() {
   const trialAura = auras.find((a) => a.id === tryingAura);
 
   return (
-    <Screen nativeHeader refreshing={companions.refreshing} onRefresh={refresh}>
+    <Screen
+      nativeHeader
+      refreshing={companions.refreshing}
+      onRefresh={refresh}
+      scrollRef={scrollRef}
+      onScrollY={(y) => {
+        scrollY.current = y;
+      }}>
       <Stack.Screen options={{ title: '' }} />
 
       {companions.loading && <ActivityIndicator color={Colors.textSecondary} />}
@@ -208,31 +238,41 @@ export default function CustomizeScreen() {
 
       {companion && (
         <>
-          <Preview
-            companion={companion}
-            variant={trialSkin ?? wearing}
-            habitat={trialHabitat ?? home}
-            aura={trialAura ?? wornAura}
-            hop={hop}
-            onAddTrinket={openSpot}
-            onTrinketPress={openTrinket}
-            onLockedSpot={showLockedSpot}
-            lockNote={
-              trialSkin ? (
-                needsMoreThanBond(trialSkin) ? (
-                  <RuleNote label={trialSkin.unlock_label} />
-                ) : (
-                  <LockNote kind="bond" level={trialSkin.bond_level} />
-                )
-              ) : trialHabitat ? (
-                <LockNote kind="level" level={trialHabitat.unlock_level} />
-              ) : trialAura ? (
-                <RuleNote label={trialAura.unlock_label} />
-              ) : spotNote ? (
-                <PrestigeNote name={companion.name} />
-              ) : null
-            }
-          />
+          <View
+            ref={previewRef}
+            collapsable={false}
+            onLayout={() => {
+              if (previewRestTop.current !== null || scrollY.current !== null) return;
+              previewRef.current?.measureInWindow((_x, top) => {
+                previewRestTop.current = top;
+              });
+            }}>
+            <Preview
+              companion={companion}
+              variant={trialSkin ?? wearing}
+              habitat={trialHabitat ?? home}
+              aura={trialAura ?? wornAura}
+              hop={hop}
+              onAddTrinket={openSpot}
+              onTrinketPress={openTrinket}
+              onLockedSpot={showLockedSpot}
+              lockNote={
+                trialSkin ? (
+                  needsMoreThanBond(trialSkin) ? (
+                    <RuleNote label={trialSkin.unlock_label} />
+                  ) : (
+                    <LockNote kind="bond" level={trialSkin.bond_level} />
+                  )
+                ) : trialHabitat ? (
+                  <LockNote kind="level" level={trialHabitat.unlock_level} />
+                ) : trialAura ? (
+                  <RuleNote label={trialAura.unlock_label} />
+                ) : spotNote ? (
+                  <PrestigeNote name={companion.name} />
+                ) : null
+              }
+            />
+          </View>
 
           <TrinketSheet
             spot={choosing}
@@ -283,6 +323,31 @@ export default function CustomizeScreen() {
             ))}
           </View>
 
+          {auras.length > 0 && (
+            <View style={styles.section}>
+              <AuraRow
+                companion={companion}
+                worn={wornAura}
+                unlocked={auras.filter((a) => a.unlocked).length}
+                total={auras.length}
+                onPress={openAuras}
+              />
+              <AuraSheet
+                visible={pickingAura}
+                companion={companion}
+                auras={auras}
+                wornId={wornAura?.id ?? null}
+                tryingId={tryingAura}
+                onWear={wearAura}
+                onTry={setTryingAura}
+                onClose={() => {
+                  setPickingAura(false);
+                  setTryingAura(null);
+                }}
+              />
+            </View>
+          )}
+
           {habitats.length > 1 && (
             <>
               <View style={styles.section}>
@@ -301,38 +366,6 @@ export default function CustomizeScreen() {
                     onPress={() =>
                       habitat.unlocked ? moveIn(habitat) : toggleTry(setTryingHabitat, habitat.id)
                     }
-                  />
-                ))}
-              </View>
-            </>
-          )}
-
-          {auras.length > 0 && (
-            <>
-              <View style={styles.section}>
-                <SectionHeader plain title="Auras" />
-                <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
-                  Earn an aura once and any companion can wear it. Tap a locked one to try it on.
-                </ThemedText>
-              </View>
-              <View style={styles.grid}>
-                <AuraCard
-                  companion={companion}
-                  variant={wearing}
-                  aura={null}
-                  wearing={!wornAura}
-                  tryingOn={false}
-                  onPress={() => wearAura(null)}
-                />
-                {auras.map((aura) => (
-                  <AuraCard
-                    key={aura.id}
-                    companion={companion}
-                    variant={wearing}
-                    aura={aura}
-                    wearing={aura.id === wornAura?.id}
-                    tryingOn={aura.id === tryingAura}
-                    onPress={() => (aura.unlocked ? wearAura(aura) : toggleTry(setTryingAura, aura.id))}
                   />
                 ))}
               </View>
@@ -673,54 +706,49 @@ function Swatch({
   );
 }
 
-// `aura` null = the "None" card
-function AuraCard({
+// Opens the aura sheet: what it's wearing, and how many you've earned
+function AuraRow({
   companion,
-  variant,
-  aura,
-  wearing,
-  tryingOn,
+  worn,
+  unlocked,
+  total,
   onPress,
 }: {
   companion: CompanionData;
-  variant?: CompanionVariant;
-  aura: Aura | null;
-  wearing: boolean;
-  tryingOn: boolean;
+  worn: Aura | null;
+  unlocked: number;
+  total: number;
   onPress: () => void;
 }) {
-  const name = aura?.name ?? 'None';
-  const lock = aura && !aura.unlocked ? (aura.unlock_label ?? 'Locked') : null;
+  const geometry = useAuraGeometry(companion);
+  const reduceMotion = useReducedMotion();
+  const t = useClock(!!worn && !reduceMotion, ROW_FPS);
   return (
     <Pressable
       onPress={onPress}
-      disabled={wearing}
       accessibilityRole="button"
-      accessibilityState={{ selected: wearing }}
-      accessibilityLabel={
-        lock
-          ? `${name}, unlocks with ${lock}. Tap to try it on.`
-          : `${name}${wearing ? ', wearing' : ''}`
-      }
-      style={({ pressed }) => [styles.third, pressed && styles.pressed]}>
-      <Card style={[styles.swatch, wearing && styles.equipped, tryingOn && styles.visiting]}>
-        <View style={[styles.auraThumb, lock !== null && styles.locked]}>
-          <Companion companion={companion} variant={variant} aura={aura} scale={SWATCH_SCALE} still />
+      accessibilityLabel={`Aura: ${worn?.name ?? 'none'}. ${unlocked} of ${total} unlocked. Opens the aura picker.`}
+      style={({ pressed }) => pressed && styles.pressed}>
+      <Card style={styles.auraRow}>
+        <View style={styles.auraIcon}>
+          {worn ? (
+            <AuraSwatch t={t} geometry={geometry} aura={worn} scale={0.5} />
+          ) : (
+            <View style={styles.auraNone} />
+          )}
         </View>
-        <ThemedText type="small" themeColor={wearing ? 'arc' : 'text'} numberOfLines={1}>
-          {name}
+        <View style={styles.grow}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Aura
+          </ThemedText>
+          <ThemedText numberOfLines={1}>{worn?.name ?? 'None'}</ThemedText>
+        </View>
+        <ThemedText type="small" themeColor="textMuted">
+          {unlocked}/{total} unlocked
         </ThemedText>
-        {wearing ? (
-          <Tag label="Wearing" color={Colors.arc} style={styles.centered} />
-        ) : lock ? (
-          <ThemedText type="small" themeColor="accent" numberOfLines={2} style={styles.centeredText}>
-            {lock}
-          </ThemedText>
-        ) : (
-          <ThemedText type="small" themeColor="textMuted">
-            Tap to wear
-          </ThemedText>
-        )}
+        <ThemedText themeColor="textSecondary" style={styles.chevron}>
+          ›
+        </ThemedText>
       </Card>
     </Pressable>
   );
@@ -888,8 +916,25 @@ const styles = StyleSheet.create({
   centeredText: { textAlign: 'center' },
   req: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },
   habitatCard: { gap: Spacing.two, padding: Spacing.two },
-  // Room above the sprite for auras that sit over its head (a halo)
-  auraThumb: { paddingTop: Spacing.two },
+  auraRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three - 4, padding: Spacing.two },
+  auraIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  auraNone: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(236, 234, 244, 0.25)',
+  },
+  chevron: { fontSize: 22, lineHeight: 24 },
   thumb: { height: THUMB_HEIGHT, borderRadius: Radius.md, overflow: 'hidden' },
   lockedThumb: { opacity: 0.45 },
   habitatFooter: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

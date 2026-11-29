@@ -54,7 +54,7 @@ type Props = {
 
 // Milliseconds since it started, ticking at `fps` while `running` - drives animated skins
 // and auras together, so a companion with both re-renders once a tick, not twice
-function useClock(running: boolean, fps: number) {
+export function useClock(running: boolean, fps: number) {
   const [t, setT] = useState(STILL_MS);
   useEffect(() => {
     if (!running) return;
