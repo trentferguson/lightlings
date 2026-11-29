@@ -447,15 +447,17 @@ def test_unlock_objectives_count_companions_habitats_skins_and_traits(tmp_path, 
     monkeypatch.setattr(triumphs, "current_level", lambda db: SimpleNamespace(level=15))
     assert progress("curator")[0] == [(4, 7), (4, 4), (2, 10), (5, 21)]
 
-    # Asking for more than exist is warned about at startup
+    # Asking for more than exist is warned about at startup. Skins grow with the content;
+    # the ones a seal unlocks don't count (seals never wait on seals).
+    skins = sum(1 for c in get_companions() for v in c.variants if v.seal is None)
     path.write_text(UNLOCKS.replace("count: 7", "count: 8").replace("count: 4", "count: 5")
-                    .replace("count: 10", "count: 11").replace("count: 21", "count: 22"),
+                    .replace("count: 10", f"count: {skins + 1}").replace("count: 21", "count: 22"),
                     encoding="utf-8")
     load_seals(path)
     caplog.clear()
     with caplog.at_level(logging.WARNING), session_scope() as db:
         check_objectives(db)
-    for why in ("only 7 companions", "only 4 habitats", "only 10 skins", "only 21 traits"):
+    for why in ("only 7 companions", "only 4 habitats", f"only {skins} skins", "only 21 traits"):
         assert why in caplog.text
 
 
@@ -487,7 +489,8 @@ def test_count_all_follows_the_content(tmp_path, monkeypatch):
     path.write_text(EVERYTHING, encoding="utf-8")
     load_seals(path)
     targets = lambda: [t for _, t in progress("curator")[0]]  # noqa: E731
-    assert targets() == [11, 13, 2, 7, 4, 10, 21]
+    skins = sum(1 for c in get_companions() for v in c.variants if v.seal is None)
+    assert targets() == [11, 13, 2, 7, 4, skins, 21]
 
     complete("shattered-throne:clear")
     assert progress("curator")[0][0] == (1, 11)

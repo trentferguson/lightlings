@@ -366,7 +366,7 @@ class _Facts:
         bond = self._bonds()
         return sum(
             1 for c in self._unlocked_companions() for v in c.variants
-            if v.seal is None and v.met(bond[c.id].best_level, bond[c.id].prestige, ())
+            if v.seal is None and v.met(bond[c.id], ())
         )
 
     def traits(self) -> int:

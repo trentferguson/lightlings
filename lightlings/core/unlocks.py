@@ -2,43 +2,57 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Container
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from .bond import BondInfo
 
 logger = logging.getLogger(__name__)
 
 # What a cosmetic (a skin, an aura) needs before it can be worn. Every field given has to
 # be met; leaving them all out means it's free. Skins read Bond and prestige from their own
-# companion; auras are account-wide, so they read your best companion's.
+# companion; auras are account-wide, so any one companion meeting them is enough.
 
 
 class Unlock(BaseModel):
-    # Highest Bond level ever reached, so prestiging (back to Bond 1) never locks it again
+    # Alone: the highest Bond ever reached, so prestiging (back to Bond 1) never locks it
+    # again. With `prestige`: Bond reached in the climb after that prestige, so a prestige
+    # reward is earned on the way back up instead of the moment you prestige.
     bond_level: int = Field(1, ge=1)
     prestige: int = Field(0, ge=0)
     # A seal id from content/triumphs/seals.yaml, which must be complete
     seal: str | None = None
 
-    def met(self, best_bond: int, prestige: int, seals: Container[str], level: int = 1) -> bool:
+    def met(self, bond: BondInfo, seals: Container[str], level: int = 1) -> bool:
+        if self.prestige:
+            # Prestiging again means that climb was finished, so it stays unlocked
+            climbed = bond.prestige > self.prestige or (
+                bond.prestige == self.prestige and bond.level >= self.bond_level)
+        else:
+            climbed = bond.best_level >= self.bond_level
         return (
-            best_bond >= self.bond_level
-            and prestige >= self.prestige
+            climbed
             and level >= getattr(self, "player_level", 1)
             and (self.seal is None or self.seal in seals)
         )
 
     def unlock_label(self) -> str | None:
-        # "Bond 10", "Prestige 1", "Lone Wolf seal", "Level 20" - joined if there are several
+        # "Bond 10", "Prestige 1", "Bond 5 after Prestige 1", "Lone Wolf seal", "Level 20" -
+        # joined if there are several
         from .triumphs import get_seals
 
         parts = []
         if (level := getattr(self, "player_level", 1)) > 1:
             parts.append(f"Level {level}")
-        if self.bond_level > 1:
-            parts.append(f"Bond {self.bond_level}")
-        if self.prestige:
+        if self.prestige and self.bond_level > 1:
+            parts.append(f"Bond {self.bond_level} after Prestige {self.prestige}")
+        elif self.prestige:
             parts.append(f"Prestige {self.prestige}")
+        elif self.bond_level > 1:
+            parts.append(f"Bond {self.bond_level}")
         if self.seal:
             seal = next((s for s in get_seals() if s.id == self.seal), None)
             parts.append(f"{seal.name if seal else self.seal} seal")

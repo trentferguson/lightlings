@@ -85,18 +85,10 @@ def aura_by_id(aura_id: str) -> AuraDef | None:
     return next((a for a in _auras if a.id == aura_id), None)
 
 
-def account_standing(all_bonds: dict[str, BondInfo]) -> tuple[int, int]:
-    # Auras are account-wide, so they read the best Bond and the most prestiges of any
-    # one companion
-    best = max((b.best_level for b in all_bonds.values()), default=1)
-    prestige = max((b.prestige for b in all_bonds.values()), default=0)
-    return best, prestige
-
-
 def is_unlocked(aura: AuraDef, level: int, all_bonds: dict[str, BondInfo],
                 seals: Container[str]) -> bool:
-    best, prestige = account_standing(all_bonds)
-    return aura.met(best, prestige, seals, level)
+    # Account-wide: any one companion's Bond and prestiges will do
+    return any(aura.met(bond, seals, level) for bond in all_bonds.values())
 
 
 def aura_views(level: int, all_bonds: dict[str, BondInfo], seals: Container[str]) -> list[dict]:

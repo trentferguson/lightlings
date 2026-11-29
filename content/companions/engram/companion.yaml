@@ -60,6 +60,7 @@ variants:
   - id: umbral
     name: Umbral
     prestige: 1
+    bond_level: 5            # Bond 5 again, after prestiging
     colors:
       "#F7F8FA": "#5E4B7A"   # facet 1 (lit)
       "#E3E6EC": "#45365E"   # facet 2

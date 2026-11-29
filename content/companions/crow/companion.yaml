@@ -8,14 +8,92 @@ frame_size: [64, 64]
 frames: [idle, idle, blink]
 
 variants:
-  - id: ember
-    name: Ember
-    bond_level: 4
+  - id: hive-touched
+    name: Hive-touched
+    bond_level: 3
     colors:
-      "#81747F": "#B0604F"   # feathers -> warm red, lightest to darkest
-      "#554A52": "#7E3E36"
-      "#3F363B": "#5E2E2A"
-      "#FEEE04": "#FFA53A"   # eye -> orange
+      "#81747F": "#5F6650"   # feathers 1 (lightest)
+      "#554A52": "#474C3B"   # feathers 2
+      "#3F363B": "#373B2E"   # feathers 3
+      "#332A2C": "#2C3025"   # feathers 4 (belly)
+      "#2B2421": "#24271E"   # feathers 5 (darkest)
+      "#ADA6AD": "#EDE6D0"   # beak + feet 1
+      "#8E818C": "#D3C9AE"   # beak + feet 2
+      "#726971": "#B8AC8E"   # beak + feet 3
+      "#594957": "#9C9073"   # beak + feet 4
+      "#FEEE04": "#9BFF5A"   # eye
+
+  - id: white-raven
+    name: White Raven
+    bond_level: 6
+    colors:
+      "#81747F": "#FBF8F5"   # feathers 1 (lightest)
+      "#554A52": "#E6E0DB"   # feathers 2
+      "#3F363B": "#CFC6C0"   # feathers 3
+      "#332A2C": "#B5ABA6"   # feathers 4 (belly)
+      "#2B2421": "#9C918D"   # feathers 5 (darkest)
+      "#ADA6AD": "#F6C7C7"   # beak + feet 1
+      "#8E818C": "#E5A7AB"   # beak + feet 2
+      "#726971": "#C98D92"   # beak + feet 3
+      "#594957": "#AE7479"   # beak + feet 4
+      "#FEEE04": "#E0303A"   # eye
+
+  - id: hoarder
+    name: Hoarder
+    bond_level: 9
+    colors:
+      "#81747F": "#4A4352"   # feathers 1 (lightest)
+      "#554A52": "#36303D"   # feathers 2
+      "#3F363B": "#2A2530"   # feathers 3
+      "#332A2C": "#211D26"   # feathers 4 (belly)
+      "#2B2421": "#1A171E"   # feathers 5 (darkest)
+      "#ADA6AD": "#FFE07A"   # beak + feet 1
+      "#8E818C": "#F5C445"   # beak + feet 2
+      "#726971": "#DCA12A"   # beak + feet 3
+      "#594957": "#B97F1A"   # beak + feet 4
+      "#FEEE04": "#FFE9A8"   # eye
+
+  - id: iridescent
+    name: Iridescent
+    bond_level: 10
+    colors:
+      "#81747F": "#5A6A8C"   # feathers 1 (lightest)
+      "#554A52": "#433F6E"   # feathers 2
+      "#3F363B": "#33305A"   # feathers 3
+      "#332A2C": "#272446"   # feathers 4 (belly)
+      "#2B2421": "#1E1B36"   # feathers 5 (darkest)
+    animate:
+      - kind: hue
+        colors: ["#81747F", "#554A52", "#3F363B", "#332A2C", "#2B2421"]
+        ms: 9000
+        spread: 30
+        strength: 0.7
+
+  - id: ill-omen
+    name: Ill Omen
+    prestige: 1
+    bond_level: 5            # Bond 5 again, after prestiging
+    colors:
+      "#81747F": "#4A3A42"   # feathers 1 (lightest)
+      "#554A52": "#352A31"   # feathers 2
+      "#3F363B": "#2A2027"   # feathers 3
+      "#332A2C": "#21191F"   # feathers 4 (belly)
+      "#2B2421": "#1A1418"   # feathers 5 (darkest)
+      "#FEEE04": "#FF3B3B"   # eye
+    animate:
+      - kind: pulse
+        to:
+          "#81747F": "#8A3A4E"   # feathers 1 (lightest)
+          "#554A52": "#64283A"   # feathers 2
+          "#3F363B": "#4C202E"   # feathers 3
+          "#332A2C": "#3A1A25"   # feathers 4 (belly)
+          "#2B2421": "#2E151D"   # feathers 5 (darkest)
+        ms: 3000
+        stagger_ms: 250
+      - kind: pulse
+        to:
+          "#FEEE04": "#FFD0D0"   # eye
+        ms: 1500
 
 specialty: [dungeon]
 

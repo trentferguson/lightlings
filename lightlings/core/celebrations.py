@@ -69,12 +69,13 @@ def _bond_up(companion: Companion, bond: BondInfo, before: int) -> dict:
         "companion_name": display_name(companion),
         "from_level": before,
         "to_level": bond.level,
-        # Colors this Bond-up unlocked (only on the first climb - after a prestige they're
-        # all unlocked already). Skins that also need a prestige or a seal arrive with those.
+        # Colors this Bond-up unlocked: Bond skins on the first climb (after a prestige
+        # they're all unlocked already), a prestige's skins on the climb after it. Skins that
+        # need a seal arrive with the seal.
         "variants_unlocked": [
             {"id": v.id, "name": v.name}
             for v in companion.variants
-            if bond.prestige == 0 and not v.prestige and v.seal is None
+            if v.seal is None and bond.prestige == v.prestige
             and before < v.bond_level <= bond.level
         ],
     }

@@ -653,7 +653,7 @@ function Swatch({
         {equipped ? (
           <Tag label="Wearing" color={Colors.arc} style={styles.centered} />
         ) : !variant.unlocked && needsMoreThanBond(variant) ? (
-          <ThemedText type="small" themeColor="accent" numberOfLines={1}>
+          <ThemedText type="small" themeColor="accent" numberOfLines={2} style={styles.centeredText}>
             {variant.unlock_label}
           </ThemedText>
         ) : !variant.unlocked ? (
@@ -713,7 +713,7 @@ function AuraCard({
         {wearing ? (
           <Tag label="Wearing" color={Colors.arc} style={styles.centered} />
         ) : lock ? (
-          <ThemedText type="small" themeColor="accent" numberOfLines={1}>
+          <ThemedText type="small" themeColor="accent" numberOfLines={2} style={styles.centeredText}>
             {lock}
           </ThemedText>
         ) : (
@@ -885,6 +885,7 @@ const styles = StyleSheet.create({
   locked: { opacity: 0.35 },
   nextUp: { opacity: 0.6 },
   centered: { alignSelf: 'center' },
+  centeredText: { textAlign: 'center' },
   req: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },
   habitatCard: { gap: Spacing.two, padding: Spacing.two },
   // Room above the sprite for auras that sit over its head (a halo)

@@ -32,7 +32,7 @@ def variant_views(companion: Companion, bond: BondInfo, seals: Container[str]) -
             "animate": [e.model_dump() for e in v.animate],
             **v.unlock_fields(),
             # Highest Bond ever reached, so prestiging (back to Bond 1) keeps skins
-            "unlocked": v.met(bond.best_level, bond.prestige, seals),
+            "unlocked": v.met(bond, seals),
         })
     return variants
 

@@ -15,8 +15,9 @@
 #
 # Unlocks (all optional - every one given must be met; none = free for everyone):
 #   player_level      your level
-#   bond_level        Bond your best companion has ever reached
-#   prestige          prestiges your most-prestiged companion has
+#   bond_level        Bond any companion has ever reached
+#   prestige          prestiges any companion has; with bond_level, that Bond reached
+#                     again in the climb after the prestige
 #   seal              a seal id from triumphs/seals.yaml, completed
 
 auras:

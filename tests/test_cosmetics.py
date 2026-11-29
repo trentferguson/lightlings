@@ -13,26 +13,63 @@ from .conftest import REPO_CONTENT_DIR
 from .test_companions import make_companion
 
 
-def bond(best=1, prestige=0):
-    return BondInfo(level=best, total_xp=0, xp_into_level=0, xp_for_next_level=None,
-                    prestige=prestige, best_level=best)
+def bond(best=1, prestige=0, level=None):
+    # `level` is this climb's Bond; before any prestige it's the best ever
+    return BondInfo(level=best if level is None else level, total_xp=0, xp_into_level=0,
+                    xp_for_next_level=None, prestige=prestige, best_level=best)
 
 
 def test_unlock_rules_need_every_part_and_say_what_they_need():
     free = Unlock()
-    assert free.met(1, 0, ()) and free.unlock_label() is None
+    assert free.met(bond(), ()) and free.unlock_label() is None
 
-    rule = Unlock(bond_level=10, prestige=1, seal="no-such-seal")
-    assert not rule.met(10, 1, ())
-    assert not rule.met(9, 1, {"no-such-seal"})
-    assert not rule.met(10, 0, {"no-such-seal"})
-    assert rule.met(10, 1, {"no-such-seal"})
+    rule = Unlock(bond_level=9, seal="no-such-seal")
+    assert not rule.met(bond(best=9), ())
+    assert not rule.met(bond(best=8), {"no-such-seal"})
+    # Bond alone is the best ever, so prestiging back to Bond 1 keeps it
+    assert rule.met(bond(best=10, prestige=1, level=1), {"no-such-seal"})
     # An unknown seal still gets a label (its id), and check_seal_references warns about it
-    assert rule.unlock_label() == "Bond 10 · Prestige 1 · no-such-seal seal"
+    assert rule.unlock_label() == "Bond 9 · no-such-seal seal"
 
     account = AccountUnlock(player_level=20)
-    assert not account.met(10, 3, (), level=19) and account.met(1, 0, (), level=20)
+    assert not account.met(bond(best=10), (), level=19) and account.met(bond(), (), level=20)
     assert account.unlock_fields()["unlock_label"] == "Level 20"
+
+
+def test_a_prestige_reward_is_earned_on_the_climb_after_it():
+    # Bond 5 again after the first prestige - not the moment you prestige, when the
+    # companion's best Bond is already 10
+    rule = Unlock(prestige=1, bond_level=5)
+    assert rule.unlock_label() == "Bond 5 after Prestige 1"
+    assert not rule.met(bond(best=10), ())
+    assert not rule.met(bond(best=10, prestige=1, level=1), ())
+    assert not rule.met(bond(best=10, prestige=1, level=4), ())
+    assert rule.met(bond(best=10, prestige=1, level=5), ())
+    # Prestiging again finished that climb, so it stays
+    assert rule.met(bond(best=10, prestige=2, level=1), ())
+    # Prestige alone still unlocks the moment you prestige
+    assert Unlock(prestige=1).met(bond(best=10, prestige=1, level=1), ())
+    assert Unlock(prestige=1).unlock_label() == "Prestige 1"
+
+
+def test_prestige_skins_get_a_bond_up_popup_on_the_climb_after(monkeypatch):
+    from lightlings.core.celebrations import _bond_up
+
+    load_companions(REPO_CONTENT_DIR / "companions")
+    chicken = next(c for c in get_companions() if c.id == "chicken")
+    monkeypatch.setattr(chicken, "variants", [
+        VariantDef(id="early", name="Early", colors={}, bond_level=3),
+        VariantDef(id="royal", name="Royal", colors={}, prestige=1, bond_level=5),
+        VariantDef(id="sealed", name="Sealed", colors={}, bond_level=3, seal="lone-wolf"),
+    ])
+
+    def popup(b, before):
+        return [v["id"] for v in _bond_up(chicken, b, before)["variants_unlocked"]]
+
+    assert popup(bond(best=3), before=2) == ["early"]
+    assert popup(bond(best=10, prestige=1, level=3), before=2) == []
+    assert popup(bond(best=10, prestige=1, level=5), before=4) == ["royal"]
+    assert popup(bond(best=10, prestige=2, level=5), before=4) == []
 
 
 def test_skin_animations_are_checked_on_load(tmp_path):

@@ -85,6 +85,7 @@ variants:
   - id: gilded
     name: Gilded
     prestige: 1
+    bond_level: 5            # Bond 5 again, after prestiging
     colors:
       "#FDF1DE": "#FFE9A8"   # feathers 1 (lightest)
       "#F1DCC3": "#F2CF72"   # feathers 2
