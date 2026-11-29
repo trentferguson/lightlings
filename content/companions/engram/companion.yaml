@@ -43,14 +43,42 @@ variants:
       "#FDFDFF": "#F1E8FF"
   - id: exotic
     name: Exotic
-    bond_level: 9
+    bond_level: 10
     colors:
-      "#F7F8FA": "#FFF0B8"
-      "#E3E6EC": "#FFDE7A"
-      "#C9CED8": "#F5C445"
-      "#AEB4C2": "#DCA12A"
-      "#939AAA": "#B97F1A"
-      "#FDFDFF": "#FFF8DC"
+      "#F7F8FA": "#FFF0B8"   # facet 1 (lit)
+      "#E3E6EC": "#FFDE7A"   # facet 2
+      "#C9CED8": "#F5C445"   # facet 3
+      "#AEB4C2": "#DCA12A"   # facet 4
+      "#939AAA": "#B97F1A"   # facet 5 (shade)
+      "#FDFDFF": "#FFF8DC"   # top edge
+    animate:
+      - kind: shimmer
+        order: ["#FDFDFF", "#F7F8FA", "#E3E6EC", "#C9CED8", "#AEB4C2", "#939AAA"]
+        strength: 0.6
+        every_ms: 2600
+        ms: 1300
+  - id: umbral
+    name: Umbral
+    prestige: 1
+    colors:
+      "#F7F8FA": "#5E4B7A"   # facet 1 (lit)
+      "#E3E6EC": "#45365E"   # facet 2
+      "#C9CED8": "#33284A"   # facet 3
+      "#AEB4C2": "#271E3A"   # facet 4
+      "#939AAA": "#1C152B"   # facet 5 (shade)
+      "#FDFDFF": "#8A70B8"   # top edge
+      "#1E1C22": "#E8DDFF"   # eyes + mouth
+    animate:
+      - kind: pulse
+        to:
+          "#F7F8FA": "#A889E8"   # facet 1 (lit)
+          "#E3E6EC": "#8466CC"   # facet 2
+          "#C9CED8": "#6449A8"   # facet 3
+          "#AEB4C2": "#4A3586"   # facet 4
+          "#939AAA": "#352564"   # facet 5 (shade)
+          "#FDFDFF": "#E0D2FF"   # top edge
+        ms: 2400
+        stagger_ms: 200
 
 specialty: [lost-sector, lost-sector-master]
 
