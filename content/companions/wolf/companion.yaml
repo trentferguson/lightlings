@@ -5,6 +5,7 @@
 name: Wolf
 unlock_level: 40
 frame_size: [64, 64]
+head: [48, 10]          # top-center of its head, where auras like the halo sit
 # Breathes for a while, then two quick tail flicks:
 #   rest, bob, rest, bob, | tail half up, up, half up, rest, half up, up, half up | blink
 frames: [idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, idle, blink]

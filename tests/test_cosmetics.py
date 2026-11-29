@@ -19,6 +19,20 @@ def bond(best=1, prestige=0, level=None):
                     xp_for_next_level=None, prestige=prestige, best_level=best)
 
 
+def test_a_head_position_goes_to_the_app_and_must_fit_the_frame(tmp_path):
+    from lightlings.core.companions import assets_view
+
+    blob = _load_one(make_companion(tmp_path / "ok", extra="head: [1, 0]\n"))
+    assert assets_view(blob)["head"] == [1, 0]
+    assert assets_view(_load_one(make_companion(tmp_path / "none")))["head"] is None
+    with pytest.raises(ValueError, match="outside the 2x2 frame"):
+        _load_one(make_companion(tmp_path / "bad", extra="head: [2, 0]\n"))
+
+    # Every shipped companion has one, inside its frame
+    for c in load_companions(REPO_CONTENT_DIR / "companions"):
+        assert c.head and 0 <= c.head[0] < c.width and 0 <= c.head[1] < c.height, c.id
+
+
 def test_unlock_rules_need_every_part_and_say_what_they_need():
     free = Unlock()
     assert free.met(bond(), ()) and free.unlock_label() is None

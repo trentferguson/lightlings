@@ -5,6 +5,7 @@
 name: Robot Puppy
 unlock_level: 22
 frame_size: [64, 64]
+head: [47, 2]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink]
 
 variants:

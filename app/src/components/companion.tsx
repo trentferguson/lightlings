@@ -105,8 +105,12 @@ export function Companion({
     [animatedSkin, variant, reduceMotion, palette, t],
   );
   const geometry = useMemo(
-    () => auraGeometry((companion.frames.find((f) => f.name === 'idle') ?? companion.frames[0]).rows),
-    [companion.frames],
+    () =>
+      auraGeometry(
+        (companion.frames.find((f) => f.name === 'idle') ?? companion.frames[0]).rows,
+        companion.head,
+      ),
+    [companion.frames, companion.head],
   );
   const auraFrame = useMemo(
     () => (drawAura && aura ? drawAura(t, geometry, aura.colors) : null),

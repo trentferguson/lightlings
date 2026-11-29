@@ -409,6 +409,9 @@ export type CompanionData = {
   // How long each idle frame shows (ms): one for all, or one per idle frame.
   // companion.yaml `idle_ms`, default 550
   idle_ms?: number | number[];
+  // Top-center of its head [x, y] in sprite pixels, where auras like the halo sit.
+  // null (or an older server) = the middle of the sprite.
+  head?: [number, number] | null;
   variants: CompanionVariant[];
   // Speech lines by event (shared pool + its own). Templates use {activity} / {goal}.
   lines: Partial<Record<LineEvent, string[]>>;

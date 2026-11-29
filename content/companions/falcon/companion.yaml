@@ -5,6 +5,7 @@
 name: Falcon
 unlock_level: 15
 frame_size: [64, 64]
+head: [35, 1]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink, hop, happy]
 
 variants:

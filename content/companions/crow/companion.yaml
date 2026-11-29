@@ -5,6 +5,7 @@
 name: Crow
 unlock_level: 8
 frame_size: [64, 64]
+head: [46, 8]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink]
 
 variants:

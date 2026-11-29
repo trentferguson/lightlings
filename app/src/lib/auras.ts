@@ -13,7 +13,8 @@ export const STILL_MS = 1200;
 export type AuraPixel = { x: number; y: number; color: string; w?: number; h?: number };
 export type AuraFrame = { back: AuraPixel[]; front: AuraPixel[] };
 
-// The sprite's drawn area (its resting frame), in sprite pixels
+// The sprite's drawn area (its resting frame), in sprite pixels, and its head: most
+// companions face sideways, so effects that belong over the head use headX / headTop
 export type AuraGeometry = {
   left: number;
   right: number;
@@ -21,6 +22,8 @@ export type AuraGeometry = {
   bottom: number;
   cx: number;
   mid: number;
+  headX: number;
+  headTop: number;
 };
 
 type Drawer = (t: number, g: AuraGeometry, colors: string[]) => AuraFrame;
@@ -66,25 +69,25 @@ const halo: Drawer = (t, g, colors) => {
   const dark = parse(colors[0] ?? '#C98A1EFF');
   const light = parse(colors[1] ?? '#FFF4C8FF');
   const front: AuraPixel[] = [];
-  const y0 = g.top - 6;
+  const y0 = g.headTop - 6;
   const spin = t / 900;
   const dots = 28;
   for (let i = 0; i < dots; i++) {
     const a = (i / dots) * Math.PI * 2;
     const ahead = ((((a - spin) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
     const bright = steps(tri(ahead / 1.1));
-    px(front, g.cx + Math.cos(a) * 10, y0 + Math.sin(a) * 2.6, toHex(mix(dark, light, 0.35 + bright * 0.65)));
+    px(front, g.headX + Math.cos(a) * 10, y0 + Math.sin(a) * 2.6, toHex(mix(dark, light, 0.35 + bright * 0.65)));
   }
   for (const [dx, dy, offset] of [[-14, 2, 0], [13, -1, 900], [-6, -4, 1700]]) {
     const k = tri((((t + offset) % 2400) / 300) - 1);
     if (k <= 0) continue;
     const c = withAlpha(light, k);
-    px(front, g.cx + dx, y0 + dy, c);
+    px(front, g.headX + dx, y0 + dy, c);
     if (k > 0.5) {
-      px(front, g.cx + dx - 1, y0 + dy, c);
-      px(front, g.cx + dx + 1, y0 + dy, c);
-      px(front, g.cx + dx, y0 + dy - 1, c);
-      px(front, g.cx + dx, y0 + dy + 1, c);
+      px(front, g.headX + dx - 1, y0 + dy, c);
+      px(front, g.headX + dx + 1, y0 + dy, c);
+      px(front, g.headX + dx, y0 + dy - 1, c);
+      px(front, g.headX + dx, y0 + dy + 1, c);
     }
   }
   return { back: [], front };
@@ -93,7 +96,7 @@ const halo: Drawer = (t, g, colors) => {
 // Keep in sync with AURA_KINDS in lightlings/core/auras.py
 export const AURA_KINDS: Record<string, Drawer> = { halo };
 
-export function auraGeometry(rows: string[]): AuraGeometry {
+export function auraGeometry(rows: string[], head?: [number, number] | null): AuraGeometry {
   let left = Infinity;
   let right = -1;
   let top = Infinity;
@@ -107,6 +110,16 @@ export function auraGeometry(rows: string[]): AuraGeometry {
       bottom = Math.max(bottom, y);
     }
   });
-  if (right < 0) return { left: 0, right: 0, top: 0, bottom: 0, cx: 0, mid: 0 };
-  return { left, right, top, bottom, cx: (left + right) / 2, mid: (top + bottom) / 2 };
+  if (right < 0) return { left: 0, right: 0, top: 0, bottom: 0, cx: 0, mid: 0, headX: 0, headTop: 0 };
+  const cx = (left + right) / 2;
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    cx,
+    mid: (top + bottom) / 2,
+    headX: head?.[0] ?? cx,
+    headTop: head?.[1] ?? top,
+  };
 }

@@ -7,6 +7,7 @@
 name: Engram
 unlock_level: 1
 frame_size: [64, 64]
+head: [32, 5]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink, hop]
 
 # Five facet tones (lightest = top-left, facing the light) + the top-edge highlight

@@ -95,6 +95,9 @@ class CompanionDef(BaseModel):
     unlock_level: int = 1
     frame_size: tuple[int, int]
     frames: list[str]
+    # The top-center of its head [x, y] in the first frame, where auras like the halo sit.
+    # Left out, they use the middle of the sprite.
+    head: tuple[int, int] | None = None
     # How long each idle frame shows, in ms: one number for all of them, or a list with one perframe
     idle_ms: int | list[int] = DEFAULT_IDLE_MS
     variants: list[VariantDef] = []
@@ -135,6 +138,7 @@ class Companion:
     # [{"name": "idle", "rows": ["..01..", ...]}, ...] in sheet order
     frames: list[dict]
     idle_ms: int | list[int] = DEFAULT_IDLE_MS
+    head: tuple[int, int] | None = None
     variants: list[VariantDef] = field(default_factory=list)
     lines: dict[str, list[str]] = field(default_factory=dict)
     traits: list[TraitDef] = field(default_factory=list)
@@ -231,6 +235,9 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
             f"{len(config.frames)} frames of {w}x{h} need {expected[0]}x{expected[1]}"
         )
 
+    if config.head and not (0 <= config.head[0] < w and 0 <= config.head[1] < h):
+        raise ValueError(f"{folder.name}: head {list(config.head)} is outside the {w}x{h} frame")
+
     palette, frame_rows = encode_frames(image, w, h, len(config.frames), folder.name)
     frames = [
         {"name": name, "rows": rows}
@@ -257,6 +264,7 @@ def _load_one(folder: Path, shared_lines: dict[str, list[str]] | None = None) ->
         palette=palette,
         frames=frames,
         idle_ms=config.idle_ms,
+        head=config.head,
         variants=config.variants,
         lines=_merge_lines(shared_lines or {}, config.lines),
         traits=config.traits,
@@ -278,6 +286,7 @@ def assets_view(companion: Companion) -> dict:
         "palette": companion.palette,
         "frames": companion.frames,
         "idle_ms": companion.idle_ms,
+        "head": list(companion.head) if companion.head else None,
         "lines": companion.lines,
     }
 

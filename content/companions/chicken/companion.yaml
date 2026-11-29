@@ -5,6 +5,7 @@
 name: Chicken
 unlock_level: 1
 frame_size: [64, 64]
+head: [43, 4]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink]
 
 
