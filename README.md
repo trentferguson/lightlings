@@ -1,6 +1,4 @@
-# Lightlings
-
-A little companion for your Destiny 2 adventures.
+# Lightlings - Companions for your Destiny adventures
 
 Lightlings is an iPhone app that keeps a checklist of Destiny 2 content and gives you a small pixel companion that grows alongside you as you play. It syncs with your Bungie account, so your runs show up on their own.
 
