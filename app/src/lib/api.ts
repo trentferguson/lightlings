@@ -264,6 +264,8 @@ export type Trinket = {
   palette: string[];
   rows: string[];
   ability: TrinketAbility | null;
+  // Set on level gifts: yours on reaching this player level. Missing from older servers.
+  gift_level?: number | null;
 };
 
 export type TrinketAbility = {
@@ -486,8 +488,11 @@ export type Habitat = {
   stars: string;
   bright_stars: string;
   star_opacity: number;
-  decor: ('skyline' | 'traveler' | 'motes' | 'snow' | 'lights')[];
+  decor: ('skyline' | 'traveler' | 'motes' | 'snow' | 'lights' | 'rain' | 'bloom')[];
   decor_color: string | null;
+  // Missing from older servers
+  window_colors?: string[] | null;
+  traveler_scale?: number;
 };
 
 export type LineEvent =
@@ -755,6 +760,8 @@ export type Celebrations = {
   bond_ups: BondUp[];
   level_up: { from_level: number; to_level: number } | null;
   companions_unlocked: { id: string; name: string; unlock_level: number }[];
+  // Missing from older servers
+  trinkets_gifted?: Trinket[];
   seals_completed: { id: string; name: string; title: string; color: string; icon: SealIcon; art: string[] }[];
   week_start: string;
 };

@@ -20,6 +20,7 @@ from lightlings.core.db import (
 )
 from lightlings.core.db.preferences import get_preference
 from lightlings.core.matcher import run_matcher
+from lightlings.core.trinkets import get_trinkets
 from lightlings.core.triumphs import (
     TitleError,
     check_objectives,
@@ -125,6 +126,9 @@ def test_level_bond_and_bounty_moments():
     assert level_up["from_level"] == 1 and level_up["to_level"] >= 10
     assert {c["id"] for c in view["companions_unlocked"]} == {
         c.id for c in get_companions() if 1 < c.unlock_level <= level_up["to_level"]}
+    assert {t["id"] for t in view["trinkets_gifted"]} == {
+        t.id for t in get_trinkets() if t.gift_level and 1 < t.gift_level <= level_up["to_level"]}
+    assert "old-ghost-shell" in {t["id"] for t in view["trinkets_gifted"]}
     [bond_up] = view["bond_ups"]
     assert (bond_up["companion_id"], bond_up["from_level"], bond_up["to_level"]) == ("engram", 1, 2)
     assert bond_up["variants_unlocked"] == [{"id": "uncommon", "name": "Uncommon"}]
@@ -425,7 +429,7 @@ def test_unlock_objectives_count_companions_habitats_skins_and_traits(tmp_path, 
 
     from lightlings.core import triumphs
     from lightlings.core.bond import bond_cost
-    from lightlings.core.habitats import load_habitats
+    from lightlings.core.habitats import get_habitats, load_habitats
 
     load_habitats(REPO_CONTENT_DIR / "habitats" / "habitats.yaml")
     path = tmp_path / "seals.yaml"
@@ -450,14 +454,17 @@ def test_unlock_objectives_count_companions_habitats_skins_and_traits(tmp_path, 
     # Asking for more than exist is warned about at startup. Skins grow with the content;
     # the ones a seal unlocks don't count (seals never wait on seals).
     skins = sum(1 for c in get_companions() for v in c.variants if v.seal is None)
-    path.write_text(UNLOCKS.replace("count: 7", "count: 8").replace("count: 4", "count: 5")
+    roster, habitats = len(get_companions()), len(get_habitats())
+    path.write_text(UNLOCKS.replace("count: 7", f"count: {roster + 1}")
+                    .replace("count: 4", f"count: {habitats + 1}")
                     .replace("count: 10", f"count: {skins + 1}").replace("count: 21", "count: 22"),
                     encoding="utf-8")
     load_seals(path)
     caplog.clear()
     with caplog.at_level(logging.WARNING), session_scope() as db:
         check_objectives(db)
-    for why in ("only 7 companions", "only 4 habitats", f"only {skins} skins", "only 21 traits"):
+    for why in (f"only {roster} companions", f"only {habitats} habitats", f"only {skins} skins",
+                "only 21 traits"):
         assert why in caplog.text
 
 
@@ -489,8 +496,13 @@ def test_count_all_follows_the_content(tmp_path, monkeypatch):
     path.write_text(EVERYTHING, encoding="utf-8")
     load_seals(path)
     targets = lambda: [t for _, t in progress("curator")[0]]  # noqa: E731
+    from lightlings.core.trinkets import get_trinkets
+
+    trinkets = get_trinkets()
+    exotics = sum(1 for t in trinkets if t.rarity == "exotic")
     skins = sum(1 for c in get_companions() for v in c.variants if v.seal is None)
-    assert targets() == [11, 13, 2, 7, 4, skins, 21]
+    assert targets() == [
+        11, len(trinkets), exotics, len(get_companions()), len(get_habitats()), skins, 21]
 
     complete("shattered-throne:clear")
     assert progress("curator")[0][0] == (1, 11)
@@ -500,9 +512,10 @@ def test_count_all_follows_the_content(tmp_path, monkeypatch):
     assert progress("curator")[0][0] == (0, 10)
 
     # New content raises the target, reopening a finished objective
-    extra = get_habitats()[-1].model_copy(update={"id": "new-home", "unlock_level": 1})
-    monkeypatch.setattr(triumphs, "get_habitats", lambda: [*get_habitats(), extra])
-    assert targets()[4] == 5
+    habitats = get_habitats()
+    extra = habitats[-1].model_copy(update={"id": "new-home", "unlock_level": 1})
+    monkeypatch.setattr(triumphs, "get_habitats", lambda: [*habitats, extra])
+    assert targets()[4] == len(habitats) + 1
 
 
 def test_companions_prestiged_counts_each_companion(tmp_path, caplog):

@@ -28,7 +28,7 @@ from .db.preferences import get_preference, set_preference
 from .expeditions import FriendTierDef, get_expedition_rules, shared_trips
 from .habitats import get_habitats
 from .progress import current_level
-from .trinkets import found_trinkets, get_trinkets, trinket_by_id
+from .trinkets import get_trinkets, owned_trinkets, trinket_by_id
 from .wishes import GIFT_WISH_ID, get_wish_pool
 
 logger = logging.getLogger(__name__)
@@ -414,7 +414,7 @@ class _Facts:
     def trinkets(self, rarity: str | None, defined_only: bool = False) -> int:
         # `defined_only` (for `all`) skips found trinkets that have since left the game
         def count() -> int:
-            found = found_trinkets(self.db)
+            found = owned_trinkets(self.db)
             if rarity is None and not defined_only:
                 return len(found)
             return sum(

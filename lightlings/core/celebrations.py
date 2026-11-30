@@ -17,6 +17,7 @@ from .companions import Companion, display_name, get_companions
 from .db.account import get_account
 from .db.preferences import get_preference, set_preference
 from .progress import mark_seen, recent_feed
+from .trinkets import gifts_between, trinket_view
 from .triumphs import get_seals, seal_views
 
 
@@ -155,6 +156,8 @@ def pending(db: Session) -> dict:
             for c in companions
             if seen_level < c.unlock_level <= level
         ],
+        # Shown in the level-up, so the level ack covers them
+        "trinkets_gifted": [trinket_view(t) for t in gifts_between(seen_level, level)],
         "seals_completed": seals_completed,
         "week_start": bounties["week_start"],
     }

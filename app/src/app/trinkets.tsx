@@ -6,9 +6,10 @@ import * as Haptics from '@/lib/haptics';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
-import { TrinketCard } from '@/components/trinket-card';
+import { CARD_RESIZE, TrinketCard } from '@/components/trinket-card';
 import { TrinketShelf } from '@/components/trinket-shelf';
 import { PixelDiamond } from '@/components/ui/pixel-diamond';
 import { Screen } from '@/components/ui/screen';
@@ -53,11 +54,13 @@ export default function CollectionsScreen() {
       {selected && <TrinketCard trinket={selected} />}
 
       {items.length > 0 && (
-        <TrinketShelf items={items} selectedId={selected?.id ?? null} onSelect={(t) => select(t.id)} />
+        <Animated.View layout={CARD_RESIZE}>
+          <TrinketShelf items={items} selectedId={selected?.id ?? null} onSelect={(t) => select(t.id)} />
+        </Animated.View>
       )}
 
       {collection && (
-        <View style={styles.legend}>
+        <Animated.View layout={CARD_RESIZE} style={styles.legend}>
           {collection.rarities.map((r) => (
             <View key={r.id} style={styles.legendItem}>
               <PixelDiamond size={7} color={r.color} />
@@ -66,13 +69,15 @@ export default function CollectionsScreen() {
               </ThemedText>
             </View>
           ))}
-        </View>
+        </Animated.View>
       )}
 
-      <ThemedText type="small" themeColor="textMuted" style={styles.hint}>
-        Companions find trinkets on expeditions. Tougher destinations turn up rarer ones.
-        Abilities work when the companion displaying the trinket goes along.
-      </ThemedText>
+      <Animated.View layout={CARD_RESIZE}>
+        <ThemedText type="small" themeColor="textMuted" style={styles.hint}>
+          Companions find trinkets on expeditions. Tougher destinations turn up rarer ones.
+          Abilities work when the companion displaying the trinket goes along.
+        </ThemedText>
+      </Animated.View>
     </Screen>
   );
 }
