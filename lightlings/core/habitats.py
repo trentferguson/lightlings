@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 HABITATS_KEY = "companion_habitats"
 
 # Scenery the app can draw on top of the sky (app/src/components/habitat-scene.tsx)
-DECOR = {"skyline", "traveler", "motes", "snow", "lights"}
+DECOR = {"skyline", "traveler", "motes", "snow", "lights", "rain", "bloom"}
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
 
@@ -49,6 +49,9 @@ class HabitatDef(BaseModel):
     star_opacity: float = 0.55
     decor: list[str] = []
     decor_color: str | None = None
+    # Lit skyline windows cycle through these (the app's warm yellow when unset)
+    window_colors: list[str] | None = None
+    traveler_scale: float = 1.0
 
     @field_validator("sky")
     @classmethod
@@ -61,6 +64,20 @@ class HabitatDef(BaseModel):
     @classmethod
     def _color(cls, value: str | None) -> str | None:
         return _hex(value) if value is not None else None
+
+    @field_validator("window_colors")
+    @classmethod
+    def _window_colors(cls, colors: list[str] | None) -> list[str] | None:
+        if colors is not None and not colors:
+            raise ValueError("window_colors needs at least one color (or leave it out)")
+        return [_hex(c) for c in colors] if colors is not None else None
+
+    @field_validator("traveler_scale")
+    @classmethod
+    def _traveler_scale(cls, scale: float) -> float:
+        if not 0.5 <= scale <= 2:
+            raise ValueError("traveler_scale must be between 0.5 and 2")
+        return scale
 
     @field_validator("decor")
     @classmethod

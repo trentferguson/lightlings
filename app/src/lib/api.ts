@@ -486,8 +486,11 @@ export type Habitat = {
   stars: string;
   bright_stars: string;
   star_opacity: number;
-  decor: ('skyline' | 'traveler' | 'motes' | 'snow' | 'lights')[];
+  decor: ('skyline' | 'traveler' | 'motes' | 'snow' | 'lights' | 'rain' | 'bloom')[];
   decor_color: string | null;
+  // Missing from older servers
+  window_colors?: string[] | null;
+  traveler_scale?: number;
 };
 
 export type LineEvent =

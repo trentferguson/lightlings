@@ -425,7 +425,7 @@ def test_unlock_objectives_count_companions_habitats_skins_and_traits(tmp_path, 
 
     from lightlings.core import triumphs
     from lightlings.core.bond import bond_cost
-    from lightlings.core.habitats import load_habitats
+    from lightlings.core.habitats import get_habitats, load_habitats
 
     load_habitats(REPO_CONTENT_DIR / "habitats" / "habitats.yaml")
     path = tmp_path / "seals.yaml"
@@ -450,14 +450,17 @@ def test_unlock_objectives_count_companions_habitats_skins_and_traits(tmp_path, 
     # Asking for more than exist is warned about at startup. Skins grow with the content;
     # the ones a seal unlocks don't count (seals never wait on seals).
     skins = sum(1 for c in get_companions() for v in c.variants if v.seal is None)
-    path.write_text(UNLOCKS.replace("count: 7", "count: 8").replace("count: 4", "count: 5")
+    roster, habitats = len(get_companions()), len(get_habitats())
+    path.write_text(UNLOCKS.replace("count: 7", f"count: {roster + 1}")
+                    .replace("count: 4", f"count: {habitats + 1}")
                     .replace("count: 10", f"count: {skins + 1}").replace("count: 21", "count: 22"),
                     encoding="utf-8")
     load_seals(path)
     caplog.clear()
     with caplog.at_level(logging.WARNING), session_scope() as db:
         check_objectives(db)
-    for why in ("only 7 companions", "only 4 habitats", f"only {skins} skins", "only 21 traits"):
+    for why in (f"only {roster} companions", f"only {habitats} habitats", f"only {skins} skins",
+                "only 21 traits"):
         assert why in caplog.text
 
 
@@ -505,9 +508,10 @@ def test_count_all_follows_the_content(tmp_path, monkeypatch):
     assert progress("curator")[0][0] == (0, 10)
 
     # New content raises the target, reopening a finished objective
-    extra = get_habitats()[-1].model_copy(update={"id": "new-home", "unlock_level": 1})
-    monkeypatch.setattr(triumphs, "get_habitats", lambda: [*get_habitats(), extra])
-    assert targets()[4] == 5
+    habitats = get_habitats()
+    extra = habitats[-1].model_copy(update={"id": "new-home", "unlock_level": 1})
+    monkeypatch.setattr(triumphs, "get_habitats", lambda: [*habitats, extra])
+    assert targets()[4] == len(habitats) + 1
 
 
 def test_companions_prestiged_counts_each_companion(tmp_path, caplog):

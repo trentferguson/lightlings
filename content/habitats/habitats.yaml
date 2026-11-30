@@ -21,7 +21,11 @@
 #                       snow      snow falling (and snow on the skyline's roofs)
 #                       lights    twinkling string lights along the skyline's roofs
 #                                 (needs skyline)
+#                       rain      slanted rain falling
+#                       bloom     pale flowers along the ground, at the edges
 #   decor_color       color for the skyline / motes
+#   window_colors     lit skyline windows cycle through these (default a warm yellow)
+#   traveler_scale    0.5-2 (default 1): a bigger Traveler grows up and right
 #
 # Colors are #RRGGBB (or #RRGGBBAA).
 
@@ -75,3 +79,33 @@ habitats:
     star_opacity: 0.7
     decor: [motes]
     decor_color: "#C9A6FF"
+
+  - id: neon-rain
+    name: Neon Rain
+    unlock_level: 36
+    # A rainy night in a neon city: violet sky, cyan and pink windows
+    sky: ["#0B1030", "#191A4A", "#2A1B4E", "#191C2B"]
+    glow: "#FF5FD2"
+    glow_secondary: "#5FF0FF"
+    ground: "#9FF5FF"
+    stars: "#C8D0FF"
+    bright_stars: "#C8D0FF"
+    star_opacity: 0.25
+    decor: [skyline, rain]
+    decor_color: "#0F1124"
+    window_colors: ["#5FF0FF", "#FF5FD2"]
+
+  - id: travelers-rest
+    name: Traveler's Rest
+    unlock_level: 48
+    # Close under the Traveler: dusky violet warming to gold, pale flowers underfoot
+    sky: ["#231F40", "#4B4166", "#A08AA0", "#EFD9B4"]
+    glow: "#FFF4E0"
+    glow_secondary: "#FFD27A"
+    ground: "#FFF1D0"
+    stars: "#FFF4E0"
+    bright_stars: "#FFF4E0"
+    star_opacity: 0.3
+    decor: [traveler, motes, bloom]
+    decor_color: "#FFE7A8"
+    traveler_scale: 1.5

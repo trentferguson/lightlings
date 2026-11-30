@@ -142,6 +142,9 @@ def test_habitat_definitions(tmp_path):
         (default + "    decor: [snow, lights]\n", ValidationError, "need skyline"),
         (default.replace("'#82DBFF'", "'blue'", 1), ValidationError, "isn't a #RRGGBB"),
         (default + "    unlock_level: 5\n", ValueError, "unlock_level 1"),
+        (default + "    window_colors: []\n", ValidationError, "at least one"),
+        (default + "    window_colors: ['pink']\n", ValidationError, "isn't a #RRGGBB"),
+        (default + "    traveler_scale: 3\n", ValidationError, "between 0.5 and 2"),
     ]:
         path.write_text(body, encoding="utf-8")
         with pytest.raises(error, match=problem):
