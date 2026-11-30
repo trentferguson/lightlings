@@ -1,20 +1,23 @@
 // A trinket up close, like an item inspect: a band in its rarity's color with the name,
-// then the flavor, its expedition ability and who first found it (or where it drops, if
-// not found yet). No art - the shelf beside it already shows the sprite. Every part but
-// the flavor (one or two lines) has a fixed height, so the card barely moves as you tap
-// along the shelf. Used on the Collections page and in Customize's trinket sheet.
+// then the flavor (or, until it's found, where it drops) and its expedition ability
+// (rare and up). No art - the shelf beside it already shows the sprite.
+// Used on the Collections page and in Customize's trinket sheet.
 import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { AbilityPanel } from '@/components/trinket-ability';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import type { CollectionTrinket } from '@/lib/api';
-import { shortDate } from '@/lib/format';
+
+// Trinkets without an ability have a shorter card. Its height eases between them; pass
+// this to whatever sits below the card too, so it slides along instead of jumping.
+export const CARD_RESIZE = LinearTransition.duration(200);
 
 export function TrinketCard({ trinket }: { trinket: CollectionTrinket }) {
   const found = trinket.found;
   return (
-    <View style={styles.card}>
+    <Animated.View layout={CARD_RESIZE} style={styles.card}>
       <View
         style={[
           styles.band,
@@ -32,22 +35,23 @@ export function TrinketCard({ trinket }: { trinket: CollectionTrinket }) {
           type="small"
           themeColor={found ? 'text' : 'textMuted'}
           numberOfLines={2}
-          style={styles.flavor}>
-          {found ? <>&ldquo;{trinket.flavor}&rdquo;</> : 'Not found yet.'}
+          style={found && styles.flavor}>
+          {/* Until it's found, where to look takes the flavor's place */}
+          {found ? (
+            <>&ldquo;{trinket.flavor}&rdquo;</>
+          ) : trinket.gift_level ? (
+            `A gift at level ${trinket.gift_level}`
+          ) : (
+            `Drops from: ${trinket.sources.join(', ')}`
+          )}
         </ThemedText>
-        <AbilityPanel trinket={trinket} />
-        <View style={styles.divider} />
-        <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
-          {trinket.gift_level
-            ? found
-              ? `A gift for reaching level ${trinket.gift_level}`
-              : `A gift at level ${trinket.gift_level}`
-            : trinket.first_found
-              ? `Found by ${trinket.first_found.finder} in ${trinket.first_found.activity} · ${shortDate(trinket.first_found.at)}`
-              : `Drops from: ${trinket.sources.join(', ')}`}
-        </ThemedText>
+        {trinket.ability && (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
+            <AbilityPanel trinket={trinket} />
+          </Animated.View>
+        )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -68,5 +72,4 @@ const styles = StyleSheet.create({
   },
   body: { gap: Spacing.three - 2, padding: Spacing.three, paddingTop: Spacing.three - 2 },
   flavor: { fontFamily: Fonts.bodyItalic },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: Colors.border },
 });

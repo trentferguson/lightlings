@@ -11,7 +11,7 @@ import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { TrinketCard } from '@/components/trinket-card';
+import { CARD_RESIZE, TrinketCard } from '@/components/trinket-card';
 import { TrinketShelf } from '@/components/trinket-shelf';
 import { PillButton } from '@/components/ui/pill-button';
 import { Tag } from '@/components/ui/tag';
@@ -99,6 +99,7 @@ export function TrinketSheet({
         />
         <Animated.View
           entering={SlideInDown.duration(280)}
+          layout={CARD_RESIZE}
           style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.three }]}>
           <View style={styles.grabber} />
 
