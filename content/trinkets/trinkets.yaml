@@ -23,6 +23,9 @@ ability_rarity: rare
 #   an expedition kind, e.g. dungeon or lost_sector (expeditions/expeditions.yaml)
 #   a content id, e.g. duality - only expeditions to that destination
 #
+# gift_level: a level gift instead - yours on reaching that player level (shown in the
+# level-up), never an expedition drop, so it takes no `sources`.
+#
 # ability: rare and up only, and every one of those needs one. An expedition
 # bonus that works while a companion *on the fireteam* has the trinket on display.
 #   name, description   shown in the app
@@ -157,3 +160,62 @@ trinkets:
       description: Better odds when they go with a friend
       effect: { success: 0.08 }
       when: { with_friend: true }
+
+  - id: old-ghost-shell
+    name: Old Ghost Shell
+    rarity: common
+    flavor: "Someone's very first shell. I'll keep it safe for them."
+    gift_level: 7
+
+  - id: lucky-die
+    name: Lucky Die
+    rarity: rare
+    flavor: "Rolled a six once. Never rolled it again, just in case."
+    sources: [any]
+    ability:
+      name: Lone gambler
+      description: More loot when they go alone
+      effect: { loot_chance: 1.2 }
+      when: { alone: true }
+
+  - id: glowstick
+    name: Glowstick
+    rarity: rare
+    flavor: "For late-night patrols. Mostly for vibes."
+    sources: [any]
+    ability:
+      name: After hours
+      description: Better odds on trips sent late at night
+      effect: { success: 0.05 }
+      when: { hour: [22, 4] }
+
+  - id: fireteam-banner
+    name: Fireteam Banner
+    rarity: legendary
+    flavor: "Three names stitched on. Room for three more."
+    gift_level: 41
+    ability:
+      name: Rally
+      description: Better odds for every teammate along
+      effect: { success: 0.02 }
+      stacks: { per: teammates, max: 0.05 }
+
+  - id: europa-postcard
+    name: Europa Postcard
+    rarity: legendary
+    flavor: "Wish you were here. It's very cold. Bring a hat."
+    sources: [ls-bunker-e15, ls-concealed-void, ls-perdition]
+    ability:
+      name: Write home
+      description: Runs you play bring them home faster
+      effect: { comms_relay: 2.0 }
+
+  - id: traveler-fragment
+    name: Traveler Fragment
+    rarity: exotic
+    flavor: "You finished everything. It noticed."
+    gift_level: 50
+    ability:
+      name: Belongs anywhere
+      description: The carrier counts as a specialist on every trip
+      effect: { honorary_specialist: true }

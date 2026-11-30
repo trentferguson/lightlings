@@ -38,9 +38,13 @@ export function TrinketCard({ trinket }: { trinket: CollectionTrinket }) {
         <AbilityPanel trinket={trinket} />
         <View style={styles.divider} />
         <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
-          {trinket.first_found
-            ? `Found by ${trinket.first_found.finder} in ${trinket.first_found.activity} · ${shortDate(trinket.first_found.at)}`
-            : `Drops from: ${trinket.sources.join(', ')}`}
+          {trinket.gift_level
+            ? found
+              ? `A gift for reaching level ${trinket.gift_level}`
+              : `A gift at level ${trinket.gift_level}`
+            : trinket.first_found
+              ? `Found by ${trinket.first_found.finder} in ${trinket.first_found.activity} · ${shortDate(trinket.first_found.at)}`
+              : `Drops from: ${trinket.sources.join(', ')}`}
         </ThemedText>
       </View>
     </View>

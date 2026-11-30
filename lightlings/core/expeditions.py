@@ -32,6 +32,7 @@ from .trinkets import (
     display_for,
     found_trinkets,
     get_rarities,
+    owned_trinkets,
     rarity_view,
     top_rarity,
     trinket_by_id,
@@ -698,7 +699,7 @@ def carried_trinkets(
     # Every ability-bearing trinket the fireteam displays, active or not (the send
     # screen shows the inactive ones dimmed, with what they're waiting for)
     now = now or utcnow()
-    owned = set(found_trinkets(db))
+    owned = owned_trinkets(db)
     wiped = last_collected_wiped(db, now)
     local = now.replace(tzinfo=UTC).astimezone(player_zone())
     befriended = {c for f in friends or [] if f.tier for c in f.pair}

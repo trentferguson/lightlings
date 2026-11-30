@@ -37,7 +37,7 @@ from lightlings.core.trinkets import (
     DisplayError,
     display_for,
     display_slots,
-    found_trinkets,
+    owned_trinkets,
     set_display,
     trinket_by_id,
     trinket_view,
@@ -123,7 +123,7 @@ def list_companions(assets: bool = True) -> dict:
         with session_scope() as db:
             level, all_bonds, active = current_state(db)
             away = away_until(db)
-            owned = set(found_trinkets(db))
+            owned = owned_trinkets(db, level)
             trips = shared_trips(db)
             seals = completed_seals(db)
         names = display_names()
@@ -207,8 +207,8 @@ def _known_companion(companion_id: str) -> Companion:
 def put_display(companion_id: str, selection: DisplaySelection) -> dict:
     _known_companion(companion_id)
     with session_scope() as db:
-        _, all_bonds, _ = current_state(db)
-        owned = set(found_trinkets(db))
+        level, all_bonds, _ = current_state(db)
+        owned = owned_trinkets(db, level)
     try:
         display = set_display(companion_id, selection.model_dump(), all_bonds[companion_id], owned)
     except DisplayError as exc:

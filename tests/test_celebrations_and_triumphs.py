@@ -20,6 +20,7 @@ from lightlings.core.db import (
 )
 from lightlings.core.db.preferences import get_preference
 from lightlings.core.matcher import run_matcher
+from lightlings.core.trinkets import get_trinkets
 from lightlings.core.triumphs import (
     TitleError,
     check_objectives,
@@ -125,6 +126,9 @@ def test_level_bond_and_bounty_moments():
     assert level_up["from_level"] == 1 and level_up["to_level"] >= 10
     assert {c["id"] for c in view["companions_unlocked"]} == {
         c.id for c in get_companions() if 1 < c.unlock_level <= level_up["to_level"]}
+    assert {t["id"] for t in view["trinkets_gifted"]} == {
+        t.id for t in get_trinkets() if t.gift_level and 1 < t.gift_level <= level_up["to_level"]}
+    assert "old-ghost-shell" in {t["id"] for t in view["trinkets_gifted"]}
     [bond_up] = view["bond_ups"]
     assert (bond_up["companion_id"], bond_up["from_level"], bond_up["to_level"]) == ("engram", 1, 2)
     assert bond_up["variants_unlocked"] == [{"id": "uncommon", "name": "Uncommon"}]

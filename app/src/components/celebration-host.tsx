@@ -19,6 +19,7 @@ import Animated, {
 import { Companion } from '@/components/companion';
 import { Sparkles } from '@/components/companion-effects';
 import { ThemedText } from '@/components/themed-text';
+import { TrinketSprite } from '@/components/trinket-sprite';
 import { PixelHeart } from '@/components/ui/pixel-heart';
 import { SealEmblem } from '@/components/ui/seal-emblem';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
@@ -260,13 +261,22 @@ function Rewards({ step, accent }: { step: CelebrationStep; accent: string }) {
               art: <SealEmblem art={step.art} color={step.color} size={34} />,
             },
           ]
-        : step.unlocked.map((u) => ({
-            key: u.name,
-            label: 'New companion',
-            title: u.name,
-            color: Colors.text,
-            art: u.data && <Companion companion={u.data} scale={1} still />,
-          }));
+        : [
+            ...step.unlocked.map((u) => ({
+              key: u.name,
+              label: 'New companion',
+              title: u.name,
+              color: Colors.text,
+              art: u.data && <Companion companion={u.data} scale={1} still />,
+            })),
+            ...step.gifts.map((t) => ({
+              key: t.id,
+              label: 'Level gift',
+              title: t.name,
+              color: t.color,
+              art: <TrinketSprite trinket={t} scale={3} />,
+            })),
+          ];
   if (!rows.length) return null;
   return (
     <View style={styles.rewards}>

@@ -4,6 +4,7 @@ import type {
   CompanionData,
   CompanionVariant,
   CompanionsResponse,
+  Trinket,
 } from '@/lib/api';
 
 // The overlay is only for the big moments: your level going up, a companion's Bond
@@ -18,6 +19,7 @@ export type CelebrationStep =
       to: number;
       companion?: { data: CompanionData; variant?: CompanionVariant };
       unlocked: { name: string; data?: CompanionData }[];
+      gifts: Trinket[];
     }
   | {
       kind: 'bond';
@@ -82,6 +84,7 @@ export function buildSteps(c: Celebrations, companions: CompanionsResponse): Cel
         variant: activeData.variants.find((v) => v.id === companions.active?.variant_id),
       },
       unlocked: c.companions_unlocked.map((u) => ({ name: u.name, data: byId(u.id) })),
+      gifts: c.trinkets_gifted ?? [],
     });
   }
 

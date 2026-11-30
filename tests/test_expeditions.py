@@ -62,9 +62,11 @@ from lightlings.core.matcher import run_matcher
 from lightlings.core.trinkets import (
     AbilityDef,
     TripContext,
+    can_drop,
     collection_view,
     found_trinkets,
     load_trinkets,
+    owned_trinkets,
     set_display,
     trinket_by_id,
     trinket_view,
@@ -422,6 +424,42 @@ def test_rules_are_checked_on_load(tmp_path, caplog):
     with caplog.at_level(logging.ERROR):
         assert load_trinkets(tmp_path) == []
     assert "only rare trinkets and up" in caplog.text
+
+
+def test_level_gifts_are_owned_by_level_and_never_drop(tmp_path, monkeypatch):
+    from lightlings.core import progress
+    from lightlings.core.progression import level_for_xp
+
+    gifts = {t.id: t.gift_level for t in trinkets.get_trinkets() if t.gift_level}
+    assert gifts == {"old-ghost-shell": 7, "fireteam-banner": 41, "traveler-fragment": 50}
+    for trinket_id in gifts:
+        assert trinket_by_id(trinket_id).sources == []
+        assert not any(can_drop(trinket_by_id(trinket_id), kind, "duality")
+                       for kind in ("lost_sector", "mission", "dungeon", "raid"))
+
+    with session_scope() as db:
+        assert "old-ghost-shell" not in owned_trinkets(db, 6)
+        assert owned_trinkets(db, 7) & set(gifts) == {"old-ghost-shell"}
+        assert owned_trinkets(db, 50) >= set(gifts)
+
+        # Collections shows a reached gift as found, once, with no finder
+        monkeypatch.setattr(progress, "current_level", lambda db: level_for_xp(10**6))
+        shell = next(t for t in collection_view(db, {})["trinkets"]
+                     if t["id"] == "old-ghost-shell")
+    assert (shell["found"], shell["count"], shell["first_found"]) == (True, 1, None)
+    assert shell["sources"] == ["Level 7 gift"] and shell["gift_level"] == 7
+
+    def write(extra):
+        (tmp_path / "trinkets.yaml").write_text(
+            "rarities: { common: { name: Common, color: '#FFFFFF', weight: 1 } }\n"
+            "trinkets:\n  - { id: pin, name: Pin, rarity: common, flavor: x, " + extra + " }\n",
+            encoding="utf-8")
+
+    for extra, problem in [("gift_level: 3, sources: [any]", "can't have sources"),
+                           ("gift_level: 0", "1 or more")]:
+        write(extra)
+        with pytest.raises(ValueError, match=problem):
+            load_trinkets(tmp_path)
 
 
 def keep_only(*trinket_ids):
