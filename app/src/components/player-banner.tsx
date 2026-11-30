@@ -25,9 +25,22 @@ type Props = {
   onSync: () => void;
   title?: TitleInfo | null;
   onSettings?: () => void;
+  // Shown in place of "Synced 5m ago" while a manual sync runs and briefly after
+  status?: SyncStatus | null;
 };
 
-export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title, onSettings }: Props) {
+export type SyncStatus = { text: string; tone: 'progress' | 'done' | 'error' };
+
+export function PlayerBanner({
+  name,
+  lastSynced,
+  level,
+  syncing,
+  onSync,
+  title,
+  onSettings,
+  status = null,
+}: Props) {
   const progress = level?.xp_for_next_level
     ? Math.min(1, level.xp_into_level / level.xp_for_next_level)
     : 0;
@@ -90,7 +103,11 @@ export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title, 
             <ActivityIndicator size="small" color={Colors.arc} />
           ) : (
             <SymbolView
-              name={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }}
+              name={
+                status?.tone === 'done'
+                  ? { ios: 'checkmark', android: 'check', web: 'check' }
+                  : { ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }
+              }
               size={15}
               weight="bold"
               tintColor={Colors.arc}
@@ -141,12 +158,42 @@ export function PlayerBanner({ name, lastSynced, level, syncing, onSync, title, 
           </ThemedText>
         </Pressable>
 
-        <View style={styles.syncStatus}>
-          <View style={[styles.syncDot, { backgroundColor: lastSynced ? Colors.arc : Colors.textMuted }]} />
-          <ThemedText type="small" themeColor="textMuted">
-            Synced {timeAgo(lastSynced)}
+        {/* A manual sync's progress and result take over this spot for a moment, so
+            nothing else on the page moves */}
+        <Animated.View
+          key={status ? `${status.tone}:${status.text}` : 'synced'}
+          entering={FadeIn.duration(200)}
+          style={styles.syncStatus}
+          accessibilityLiveRegion="polite">
+          {status?.tone === 'done' ? (
+            <SymbolView
+              name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+              size={11}
+              weight="bold"
+              tintColor={Colors.arc}
+            />
+          ) : (
+            <View
+              style={[
+                styles.syncDot,
+                {
+                  backgroundColor:
+                    status?.tone === 'error'
+                      ? Colors.danger
+                      : status || lastSynced
+                        ? Colors.arc
+                        : Colors.textMuted,
+                },
+              ]}
+            />
+          )}
+          <ThemedText
+            type="small"
+            numberOfLines={1}
+            themeColor={status?.tone === 'error' ? 'danger' : status?.tone === 'done' ? 'arc' : 'textMuted'}>
+            {status ? status.text : `Synced ${timeAgo(lastSynced)}`}
           </ThemedText>
-        </View>
+        </Animated.View>
       </View>
     </View>
   );
@@ -217,6 +264,6 @@ const styles = StyleSheet.create({
     marginTop: -2,
   },
   title: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexShrink: 1 },
-  syncStatus: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2 },
+  syncStatus: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2, flexShrink: 1 },
   syncDot: { width: 6, height: 6 },
 });

@@ -17,6 +17,7 @@ from .companions import Companion, display_name, get_companions
 from .db.account import get_account
 from .db.preferences import get_preference, set_preference
 from .progress import mark_seen, recent_feed
+from .trinkets import gifts_between, trinket_view
 from .triumphs import get_seals, seal_views
 
 
@@ -69,12 +70,14 @@ def _bond_up(companion: Companion, bond: BondInfo, before: int) -> dict:
         "companion_name": display_name(companion),
         "from_level": before,
         "to_level": bond.level,
-        # Colors this Bond-up unlocked (only on the first climb - after a prestige they're
-        # all unlocked already)
+        # Colors this Bond-up unlocked: Bond skins on the first climb (after a prestige
+        # they're all unlocked already), a prestige's skins on the climb after it. Skins that
+        # need a seal arrive with the seal.
         "variants_unlocked": [
             {"id": v.id, "name": v.name}
             for v in companion.variants
-            if bond.prestige == 0 and before < v.bond_level <= bond.level
+            if v.seal is None and bond.prestige == v.prestige
+            and before < v.bond_level <= bond.level
         ],
     }
 
@@ -153,6 +156,8 @@ def pending(db: Session) -> dict:
             for c in companions
             if seen_level < c.unlock_level <= level
         ],
+        # Shown in the level-up, so the level ack covers them
+        "trinkets_gifted": [trinket_view(t) for t in gifts_between(seen_level, level)],
         "seals_completed": seals_completed,
         "week_start": bounties["week_start"],
     }

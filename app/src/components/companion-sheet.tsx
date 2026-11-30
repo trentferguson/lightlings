@@ -3,7 +3,7 @@
 // Bond. Tap one to bring it along: the sheet closes at once and Home shows the swap while
 // it saves. Away and locked companions are shown but can't be picked. Dressing a
 // companion up happens on Customize (customize.tsx).
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

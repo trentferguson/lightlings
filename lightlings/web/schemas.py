@@ -334,6 +334,8 @@ class TrinketView(BaseModel):
     palette: list[str]
     rows: list[str]
     ability: TrinketAbilityView | None = None
+    # Set on level gifts: yours on reaching this player level
+    gift_level: int | None = None
 
 
 class CarriedTrinketView(BaseModel):
@@ -497,6 +499,8 @@ class CelebrationsView(BaseModel):
     bond_ups: list[BondUp]
     level_up: LevelUp | None
     companions_unlocked: list[UnlockedCompanion]
+    # Level gifts reached with this level-up
+    trinkets_gifted: list[TrinketView] = []
     # Seals completed since last time - ack with their ids
     seals_completed: list[SealCompleted] = []
     # Echo back in the ack so bounty announcements are tied to this week

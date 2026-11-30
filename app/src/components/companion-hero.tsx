@@ -6,7 +6,6 @@
 // The companion is alive: it has a mood (asleep / excited / happy / calm), talks about
 // recent runs in a speech bubble, and reacts when petted. What it says is decided in
 // lib/companion-chatter.ts.
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,11 +28,12 @@ import {
   Sparkles,
   SpeechBubble,
 } from '@/components/companion-effects';
-import { BondHearts } from '@/components/bond-hearts';
+import { BondHearts, PrestigeStar } from '@/components/bond-hearts';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { HabitatSky, HabitatStage } from '@/components/habitat-scene';
 import type {
+  Aura,
   BondLogEntry,
   CompanionData,
   CompanionVariant,
@@ -50,6 +50,8 @@ import {
   pickNews,
   tapLine,
 } from '@/lib/companion-chatter';
+import { deviceSetting } from '@/lib/device-settings';
+import * as Haptics from '@/lib/haptics';
 
 const OPENING_LINE_MS = 7000;
 const TAP_LINE_MS = 4000;
@@ -78,6 +80,7 @@ type Props = {
   runs: BondLogEntry[];
   wish: Wish | null;
   habitat: Habitat;
+  aura?: Aura | null;
   // Its expedition friend's name while they're away on one - it misses them
   friendAway?: string | null;
   onSwap: () => void;
@@ -91,6 +94,7 @@ export function CompanionHero({
   runs,
   wish,
   habitat,
+  aura = null,
   friendAway = null,
   onSwap,
 }: Props) {
@@ -168,8 +172,10 @@ export function CompanionHero({
   const wishRef = useRef(wish);
   wishRef.current = wish;
   const newsKey = news ? `${news.event}:${news.at}` : 'none';
+  // With speech bubbles off it only talks when you tap it (or a trinket)
   useEffect(() => {
     const t = setTimeout(() => {
+      if (!deviceSetting('speechBubbles')) return;
       say(openingLine(companion, mood, news, wishRef.current, friendAway), OPENING_LINE_MS);
     }, 700);
     return () => clearTimeout(t);
@@ -185,6 +191,7 @@ export function CompanionHero({
     if (!prev.key || !wish || prev.key === wishKey || asleep) return;
     const isNew = prev.madeAt !== wish.made_at;
     const t = setTimeout(() => {
+      if (!deviceSetting('speechBubbles')) return;
       if (isNew) say(wish.text, OPENING_LINE_MS);
       else if (wish.complete) say(pickLine(companion, 'wish_ready') ?? wish.text, OPENING_LINE_MS);
     }, 900);
@@ -245,6 +252,7 @@ export function CompanionHero({
             <Companion
               companion={companion}
               variant={variant}
+              aura={aura}
               celebrate={celebrate + hops}
               onPress={onPress}
               asleep={asleep}
@@ -270,6 +278,7 @@ export function CompanionHero({
               <ThemedText type="subtitle" numberOfLines={1} style={styles.shrink}>
                 {companion.name}
               </ThemedText>
+              {companion.bond.prestige > 0 && <PrestigeStar prestige={companion.bond.prestige} />}
               <View style={styles.swapChip}>
                 <SymbolView
                   name={{ ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' }}
@@ -305,7 +314,7 @@ export function CompanionHero({
           </Pressable>
         </View>
 
-        <BondHearts bond={companion.bond} inline spread />
+        <BondHearts bond={companion.bond} inline spread showPrestige={false} />
       </View>
     </View>
   );

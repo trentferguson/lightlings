@@ -5,31 +5,105 @@
 name: Chicken
 unlock_level: 1
 frame_size: [64, 64]
+head: [43, 4]          # top-center of its head, where auras like the halo sit
 frames: [idle, idle, blink]
 
 
 variants:
-  - id: golden
-    name: Golden
-    bond_level: 3
-    colors:
-      "#FDF1DE": "#FFE9A8"   # feathers, lightest to darkest
-      "#F1DCC3": "#F2CF72"
-      "#CCB7A1": "#D4A743"
-      "#A58B72": "#B3832F"
-      "#967E67": "#9A6B22"
   - id: void
     name: Void
+    bond_level: 3
+    colors:
+      "#FDF1DE": "#5B5566"   # feathers 1 (lightest)
+      "#F1DCC3": "#4C4757"   # feathers 2
+      "#CCB7A1": "#3E3A47"   # feathers 3
+      "#A58B72": "#36323D"   # feathers 4
+      "#967E67": "#2F2B36"   # feathers 5 (darkest)
+      "#FA6841": "#B48CFF"   # comb 1
+      "#D44329": "#9068E0"   # comb 2
+      "#B2301B": "#6E48B8"   # comb 3
+
+  - id: frostfeather
+    name: Frostfeather
     bond_level: 6
     colors:
-      "#FDF1DE": "#5B5566"   # feathers, lightest to darkest
-      "#F1DCC3": "#4C4757"
-      "#CCB7A1": "#3E3A47"
-      "#A58B72": "#36323D"
-      "#967E67": "#2F2B36"
-      "#FA6841": "#B48CFF"   # comb + wattle
-      "#D44329": "#9068E0"
-      "#B2301B": "#6E48B8"
+      "#FDF1DE": "#F2FAFF"   # feathers 1 (lightest)
+      "#F1DCC3": "#DDEFFA"   # feathers 2
+      "#CCB7A1": "#B9DBF0"   # feathers 3
+      "#A58B72": "#93BFDC"   # feathers 4
+      "#967E67": "#7DA8C8"   # feathers 5 (darkest)
+      "#FA6841": "#E8F6FF"   # comb 1
+      "#D44329": "#BFE3F7"   # comb 2
+      "#B2301B": "#93C8E8"   # comb 3
+      "#FDCA40": "#D6E4EE"   # beak + feet 1
+      "#FA9D1F": "#B8CBDA"   # beak + feet 2
+      "#E9891D": "#9AB2C4"   # beak + feet 3
+
+  - id: silkie
+    name: Silkie
+    bond_level: 9
+    colors:
+      "#FDF1DE": "#E4DDEE"   # feathers 1 (lightest)
+      "#F1DCC3": "#CFC5DE"   # feathers 2
+      "#CCB7A1": "#ADA2C2"   # feathers 3
+      "#A58B72": "#8E84A6"   # feathers 4
+      "#967E67": "#7C7394"   # feathers 5 (darkest)
+      "#FA6841": "#9C4479"   # comb 1
+      "#D44329": "#7A2F5E"   # comb 2
+      "#B2301B": "#5C2148"   # comb 3
+      "#FDCA40": "#B9B4C8"   # beak + feet 1
+      "#FA9D1F": "#9A94AE"   # beak + feet 2
+      "#E9891D": "#7F7A93"   # beak + feet 3
+
+  - id: arc-charged
+    name: Arc-charged
+    bond_level: 10
+    colors:
+      "#FDF1DE": "#C9EEFF"   # feathers 1 (lightest)
+      "#F1DCC3": "#9EDDFA"   # feathers 2
+      "#CCB7A1": "#6FC4EE"   # feathers 3
+      "#A58B72": "#4398D2"   # feathers 4
+      "#967E67": "#2C73AE"   # feathers 5 (darkest)
+      "#FA6841": "#FFF27A"   # comb 1
+      "#D44329": "#FFD23F"   # comb 2
+      "#B2301B": "#E0A800"   # comb 3
+    animate:
+      - kind: pulse
+        to:
+          "#FDF1DE": "#FFFFFF"   # feathers 1 (lightest)
+          "#F1DCC3": "#E4F8FF"   # feathers 2
+          "#CCB7A1": "#B8EDFF"   # feathers 3
+          "#A58B72": "#82DBFF"   # feathers 4
+          "#967E67": "#55B6EA"   # feathers 5 (darkest)
+        ms: 1400
+      - kind: flash
+        color: "#F2FCFF"
+        colors: ["#FDF1DE", "#F1DCC3", "#CCB7A1"]
+        every_ms: 2900
+        ms: 80
+        times: 2
+
+  - id: gilded
+    name: Gilded
+    prestige: 1
+    bond_level: 5            # Bond 5 again, after prestiging
+    colors:
+      "#FDF1DE": "#FFE9A8"   # feathers 1 (lightest)
+      "#F1DCC3": "#F2CF72"   # feathers 2
+      "#CCB7A1": "#D4A743"   # feathers 3
+      "#A58B72": "#B3832F"   # feathers 4
+      "#967E67": "#9A6B22"   # feathers 5 (darkest)
+    animate:
+      - kind: shimmer
+        order: ["#FDF1DE", "#F1DCC3", "#CCB7A1", "#A58B72", "#967E67"]
+        strength: 0.6
+        every_ms: 2600
+        ms: 1300
+      - kind: flash
+        color: "#FF9A6A"
+        colors: ["#FA6841", "#D44329"]
+        every_ms: 2600
+        ms: 120
 
 # All-around for initial starter companion
 specialty: any

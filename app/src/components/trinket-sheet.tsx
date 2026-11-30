@@ -3,7 +3,7 @@
 // button underneath equips it, or removes the one on this side. Anything equipped is
 // greyed out, and one on the other side can't be equipped here. Unfound ones show as
 // silhouettes.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,7 +11,7 @@ import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { TrinketCard } from '@/components/trinket-card';
+import { CARD_RESIZE, TrinketCard } from '@/components/trinket-card';
 import { TrinketShelf } from '@/components/trinket-shelf';
 import { PillButton } from '@/components/ui/pill-button';
 import { Tag } from '@/components/ui/tag';
@@ -99,6 +99,7 @@ export function TrinketSheet({
         />
         <Animated.View
           entering={SlideInDown.duration(280)}
+          layout={CARD_RESIZE}
           style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.three }]}>
           <View style={styles.grabber} />
 

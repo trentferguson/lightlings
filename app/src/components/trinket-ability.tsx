@@ -61,17 +61,15 @@ export function TrinketOddsRow({
 }
 
 // On the trinket card: what its ability does, as one row - a tile in the rarity's color,
-// the name and description, the value on the right. Always the same row, also for
-// trinkets without one (and unfound ones only let on that they have one), so the card
-// keeps its height as you tap along the shelf.
+// the name and description, the value on the right. Unfound ones only let on that they
+// have one; trinkets without an ability get no row at all.
 export function AbilityPanel({ trinket }: { trinket: CollectionTrinket }) {
   const ability = trinket.ability;
-  const known = ability && trinket.found;
-  const [name, description] = !ability
-    ? ['No ability', 'Rare and up trinkets have one']
-    : !trinket.found
-      ? ['Hidden ability', 'Find it to learn what it does']
-      : [ability.name, ability.description];
+  if (!ability) return null;
+  const known = trinket.found;
+  const [name, description] = known
+    ? [ability.name, ability.description]
+    : ['Hidden ability', 'Find it to learn what it does'];
   return (
     <View
       style={styles.panel}

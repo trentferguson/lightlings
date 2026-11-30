@@ -648,9 +648,13 @@ def test_prestige():
         assert pending(db)["bond_ups"] == []  # back to 1 isn't a level-up
     assert (after.level, after.prestige, after.best_level) == (1, 1, MAX)
 
-    # Skins, expedition strength and the second display spot come with it
+    # Bond skins, expedition strength and the second display spot come with it; the
+    # prestige's own skins wait for the climb back up (Bond 5 again)
     crow = next(c for c in get_companions() if c.id == "crow")
-    assert all(v["unlocked"] for v in variant_views(crow, bond_of("crow")))
+    views = {v["id"]: v for v in variant_views(crow, bond_of("crow"), ())}
+    assert all(v["unlocked"] for v in views.values() if not v["prestige"])
+    later = [v for v in views.values() if v["prestige"] and v["bond_level"] > 1]
+    assert later and not any(v["unlocked"] for v in later)
     with session_scope() as db:
         assert preview(db, dungeon, ["crow"], now) == chance_before
     with pytest.raises(DisplayError, match="one spot"):

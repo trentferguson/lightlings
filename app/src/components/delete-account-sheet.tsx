@@ -1,6 +1,6 @@
 // "Delete your account?" from Settings: what goes, what Bungie keeps, and a way out.
 // A sheet instead of an alert so the list of what's lost is readable.
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

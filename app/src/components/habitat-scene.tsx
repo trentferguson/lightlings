@@ -96,17 +96,20 @@ export function HabitatStage({
       {STARS.map((star, i) => (
         <Star key={i} {...star} habitat={habitat} k={k} />
       ))}
-      {habitat.decor.includes('traveler') && <Traveler k={k} />}
+      {habitat.decor.includes('traveler') && <Traveler k={k} scale={habitat.traveler_scale ?? 1} />}
       {habitat.decor.includes('motes') && <Motes color={decorColor} k={k} />}
       {habitat.decor.includes('skyline') && (
         <Skyline
           color={decorColor}
+          windows={habitat.window_colors?.length ? habitat.window_colors : [WINDOW]}
           k={k}
           snow={habitat.decor.includes('snow')}
           lights={habitat.decor.includes('lights')}
         />
       )}
       {habitat.decor.includes('snow') && <Snow k={k} />}
+      {habitat.decor.includes('rain') && <Rain k={k} />}
+      {habitat.decor.includes('bloom') && <Bloom k={k} />}
       <View
         pointerEvents="none"
         style={[
@@ -318,7 +321,19 @@ const BUILDINGS = [
 ];
 const WINDOW = '#FFD27A';
 
-function Skyline({ color, k, snow, lights }: { color: string; k: number; snow: boolean; lights: boolean }) {
+function Skyline({
+  color,
+  windows,
+  k,
+  snow,
+  lights,
+}: {
+  color: string;
+  windows: string[];
+  k: number;
+  snow: boolean;
+  lights: boolean;
+}) {
   const pixel = Math.max(2, Math.round(3 * k));
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -338,7 +353,7 @@ function Skyline({ color, k, snow, lights }: { color: string; k: number; snow: b
                 top: wy * pixel,
                 width: pixel,
                 height: pixel,
-                backgroundColor: WINDOW,
+                backgroundColor: windows[(i + j) % windows.length],
                 opacity: 0.85,
               }}
             />
@@ -419,10 +434,23 @@ function BulbRow({
   );
 }
 
-function Traveler({ k }: { k: number }) {
-  const d = 64 * k;
+function Traveler({ k, scale }: { k: number; scale: number }) {
+  const base = 64 * k;
+  const d = base * scale;
+  // A bigger Traveler keeps the default one's bottom-left edge and grows up and right,
+  // into the sky Home reveals above the stage, rather than down onto the companion
+  const shift = base - d;
   return (
-    <View pointerEvents="none" style={[styles.traveler, { width: d * 2.2, height: d * 2.2 }]}>
+    <View
+      pointerEvents="none"
+      style={[
+        styles.traveler,
+        {
+          width: d * 2.2,
+          height: d * 2.2,
+          transform: [{ translateX: shift * 0.6 }, { translateY: shift * 1.6 }],
+        },
+      ]}>
       <View
         style={[
           StyleSheet.absoluteFill,
@@ -562,6 +590,97 @@ function Flake({
   );
 }
 
+// Like the flakes, but quicker, longer and slanted. x/y are % of the stage where a drop starts
+const DROPS = [
+  { x: 4, y: -48, delay: 0, duration: 900 },
+  { x: 17, y: -30, delay: 350, duration: 820 },
+  { x: 29, y: -52, delay: 120, duration: 960 },
+  { x: 41, y: -20, delay: 600, duration: 860 },
+  { x: 53, y: -44, delay: 250, duration: 920 },
+  { x: 65, y: -26, delay: 720, duration: 800 },
+  { x: 77, y: -50, delay: 80, duration: 940 },
+  { x: 89, y: -34, delay: 480, duration: 870 },
+  { x: 99, y: -14, delay: 180, duration: 900 },
+  { x: 10, y: 6, delay: 540, duration: 840 },
+  { x: 35, y: 14, delay: 300, duration: 880 },
+  { x: 59, y: 2, delay: 660, duration: 820 },
+  { x: 83, y: 10, delay: 40, duration: 900 },
+  { x: 23, y: 34, delay: 420, duration: 780 },
+  { x: 71, y: 30, delay: 200, duration: 800 },
+  { x: 47, y: 44, delay: 580, duration: 760 },
+  { x: 95, y: 40, delay: 380, duration: 780 },
+];
+const RAIN = '#A8D8FF';
+
+function Rain({ k }: { k: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {DROPS.map((d, i) => (
+        <Drop key={i} {...d} k={k} />
+      ))}
+    </View>
+  );
+}
+
+function Drop({ x, y, delay, duration, k }: { x: number; y: number; delay: number; duration: number; k: number }) {
+  const reduceMotion = useReducedMotion();
+  const t = useSharedValue(reduceMotion ? 0.5 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    t.value = withDelay(delay, withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false));
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fall = 150 * k;
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.sin(t.value * Math.PI) * 0.55,
+    transform: [{ translateY: t.value * fall }, { translateX: -t.value * fall * 0.22 }, { rotate: '12deg' }],
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        styles.drop,
+        { left: `${x}%`, top: `${y}%`, width: Math.max(1, Math.round(k)), height: Math.max(5, 10 * k) },
+        style,
+      ]}
+    />
+  );
+}
+
+// Pale flowers along the ground, kept to the edges: the middle is the companion's and
+// the trinket spots (SPOT_X) sit just inside these
+const FLOWERS = [
+  { x: 2.5, tall: false },
+  { x: 7, tall: true },
+  { x: 25, tall: false },
+  { x: 75, tall: true },
+  { x: 93, tall: false },
+  { x: 97.5, tall: true },
+];
+const PETAL = '#FFF4E0';
+const FLOWER_HEART = '#FFD27A';
+const STEM = '#6FAF7A';
+
+function Bloom({ k }: { k: number }) {
+  const p = Math.max(1, Math.round(2 * k));
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {FLOWERS.map((f, i) => {
+        const stem = (f.tall ? 7 : 5) * p;
+        return (
+          <View key={i} style={[styles.flower, { left: `${f.x}%`, bottom: 6 * k, marginLeft: -1.5 * p, width: 3 * p, height: stem + 3 * p }]}>
+            <View style={{ position: 'absolute', left: p, bottom: 0, width: p, height: stem, backgroundColor: STEM }} />
+            <View style={{ position: 'absolute', left: p, top: 0, width: p, height: 3 * p, backgroundColor: PETAL }} />
+            <View style={{ position: 'absolute', left: 0, top: p, width: 3 * p, height: p, backgroundColor: PETAL }} />
+            <View style={{ position: 'absolute', left: p, top: p, width: p, height: p, backgroundColor: FLOWER_HEART }} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   sky: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   stage: {
@@ -586,6 +705,8 @@ const styles = StyleSheet.create({
   mote: { position: 'absolute' },
   flake: { position: 'absolute', backgroundColor: SNOW },
   snowcap: { position: 'absolute', top: 0, backgroundColor: SNOW, opacity: 0.9 },
+  drop: { position: 'absolute', backgroundColor: RAIN },
+  flower: { position: 'absolute' },
   bulbs: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between' },
   trinket: { position: 'absolute' },
   aura: { position: 'absolute', borderRadius: 999 },

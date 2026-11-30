@@ -4,6 +4,7 @@ import type {
   CompanionData,
   CompanionVariant,
   CompanionsResponse,
+  Trinket,
 } from '@/lib/api';
 
 // The overlay is only for the big moments: your level going up, a companion's Bond
@@ -17,7 +18,8 @@ export type CelebrationStep =
       from: number;
       to: number;
       companion?: { data: CompanionData; variant?: CompanionVariant };
-      unlocked: string[];
+      unlocked: { name: string; data?: CompanionData }[];
+      gifts: Trinket[];
     }
   | {
       kind: 'bond';
@@ -25,7 +27,7 @@ export type CelebrationStep =
       companionName: string;
       to: number;
       companion?: { data: CompanionData; variant?: CompanionVariant };
-      newColors: string[];
+      newSkins: { name: string; variant?: CompanionVariant }[];
     }
   | {
       kind: 'seal';
@@ -51,7 +53,10 @@ export function buildSteps(c: Celebrations, companions: CompanionsResponse): Cel
       to: up.to_level,
       // Show it wearing the color it just unlocked
       companion: data && { data, variant: data.variants.find((v) => v.id === newColor?.id) },
-      newColors: up.variants_unlocked.map((v) => v.name),
+      newSkins: up.variants_unlocked.map((v) => ({
+        name: v.name,
+        variant: data?.variants.find((x) => x.id === v.id),
+      })),
     });
   }
 
@@ -67,22 +72,19 @@ export function buildSteps(c: Celebrations, companions: CompanionsResponse): Cel
   }
 
   if (c.level_up) {
-    // A newly unlocked companion steals the show; otherwise your active one celebrates
-    const newcomer = c.companions_unlocked[0] && byId(c.companions_unlocked[0].id);
+    // Your active companion celebrates; newcomers get the reward slot
     const activeData = companions.active ? byId(companions.active.companion_id) : undefined;
-    const companion = newcomer
-      ? { data: newcomer }
-      : activeData && {
-          data: activeData,
-          variant: activeData.variants.find((v) => v.id === companions.active?.variant_id),
-        };
     steps.push({
       kind: 'level',
       key: 'level',
       from: c.level_up.from_level,
       to: c.level_up.to_level,
-      companion,
-      unlocked: c.companions_unlocked.map((u) => u.name),
+      companion: activeData && {
+        data: activeData,
+        variant: activeData.variants.find((v) => v.id === companions.active?.variant_id),
+      },
+      unlocked: c.companions_unlocked.map((u) => ({ name: u.name, data: byId(u.id) })),
+      gifts: c.trinkets_gifted ?? [],
     });
   }
 

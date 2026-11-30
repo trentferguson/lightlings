@@ -347,6 +347,19 @@ class TrinketDef(BaseModel):
     sources: list[str] = [ANY]
     # Only trinkets of `ability_rarity` and up may have one
     ability: AbilityDef | None = None
+    # A level gift: yours on reaching this player level, and never an expedition drop
+    gift_level: int | None = None
+
+    @model_validator(mode="after")
+    def _gift(self) -> TrinketDef:
+        if self.gift_level is None:
+            return self
+        if self.gift_level < 1:
+            raise ValueError("gift_level must be 1 or more")
+        if "sources" in self.model_fields_set:
+            raise ValueError("a level gift never drops, so it can't have sources")
+        self.sources = []
+        return self
 
 
 class TrinketFile(BaseModel):
@@ -384,6 +397,7 @@ class Trinket:
     palette: list[str]
     rows: list[str]
     ability: AbilityDef | None = None
+    gift_level: int | None = None
 
 
 _rarities: dict[str, RarityDef] = {}
@@ -456,6 +470,7 @@ def _load_one(
         palette=palette,
         rows=rows,
         ability=definition.ability,
+        gift_level=definition.gift_level,
     )
 
 
@@ -567,6 +582,21 @@ def found_trinkets(db: Session) -> dict[str, Found]:
     return found
 
 
+def gifts_between(after: int, up_to: int) -> list[Trinket]:
+    # Level gifts for levels in (after, up_to]
+    return [t for t in _trinkets if t.gift_level is not None and after < t.gift_level <= up_to]
+
+
+def owned_trinkets(db: Session, level: int | None = None) -> set[str]:
+    # Found on collected expeditions, plus the level gifts you've reached. Pass `level`
+    # when the caller already has it.
+    if level is None:
+        from .progress import current_level
+
+        level = current_level(db).level
+    return set(found_trinkets(db)) | {t.id for t in gifts_between(0, level)}
+
+
 def rarity_view(rarity_id: str) -> dict:
     rarity = _rarities.get(rarity_id)
     return {
@@ -599,22 +629,31 @@ def trinket_view(trinket: Trinket) -> dict:
         "palette": trinket.palette,
         "rows": trinket.rows,
         "ability": ability_view(trinket.ability) if trinket.ability else None,
+        "gift_level": trinket.gift_level,
     }
 
 
-def _describe_source(db: Session, source: str, type_names: dict[str, str]) -> str:
+def _describe_source(
+    db: Session, source: str, type_names: dict[str, str], raid_names: dict[str, str]
+) -> str:
     if source == ANY:
         return "Any expedition"
     if source in type_names:
         return f"{type_names[source]} expeditions"
+    # Raids are ours, not catalog content
+    if source in raid_names:
+        return f"{raid_names[source]} raid"
     content = db.get(Content, source)
     return f"{content.name} expeditions" if content else source
 
 
-def collection_view(db: Session, type_names: dict[str, str]) -> dict:
+def collection_view(
+    db: Session, type_names: dict[str, str], raid_names: dict[str, str] | None = None
+) -> dict:
     # Every trinket, found or not - Collections shows the unfound ones as silhouettes
     # with where they drop
     found = found_trinkets(db)
+    owned = owned_trinkets(db)
     names = display_names()
     tiers = list(_rarities)
     items = []
@@ -632,9 +671,10 @@ def collection_view(db: Session, type_names: dict[str, str]) -> dict:
             }
         items.append({
             **trinket_view(trinket),
-            "sources": [_describe_source(db, s, type_names) for s in trinket.sources],
-            "found": f is not None,
-            "count": f.count if f else 0,
+            "sources": [f"Level {trinket.gift_level} gift"] if trinket.gift_level is not None
+            else [_describe_source(db, s, type_names, raid_names or {}) for s in trinket.sources],
+            "found": trinket.id in owned,
+            "count": f.count if f else int(trinket.id in owned),
             "first_found": first,
         })
     return {

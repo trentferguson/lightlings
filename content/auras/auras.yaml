@@ -1,0 +1,108 @@
+# Auras: an effect drawn around a companion on Home and Customize. Account-wide: unlock
+# one once and any companion can wear it (one each). Pick one on Customize.
+#
+# Restart the backend after editing (the server log lists what loaded).
+#
+# Fields:
+#   id, name          id is what's saved (never change it); name is shown in the app
+#   description       one line for the picker
+#   kind              what the app draws (app/src/lib/auras.ts):
+#                       halo   a ring above its head with a light running around it
+#                              colors: [ring shadow, ring highlight]
+#                       twinkle       star glints popping in and out around it
+#                                     colors: [star, glint]
+#                       fireflies     glowing dots drifting around it, front and behind
+#                                     colors: [glow, core]
+#                       petals        tumbling petals falling past it
+#                                     colors: [petal, petal shade]
+#                       arc-crackle   lightning bolts leaping off its outline
+#                                     colors: [arc, core]
+#                       engram-orbit  an engram circling it with a trail
+#                                     colors: [engram, highlight, shadow]
+#                       void-wisps    a dark rim with wisps rising off it
+#                                     colors: [wisp, bright]
+#                       strand-weave  two threads spiralling around it
+#                                     colors: [thread, glint]
+#                       afterimage    fading copies of it trailing behind
+#                                     colors: [nearest echo, farthest echo]
+#                       kindled       little flames licking up off the top of its outline
+#                                     colors: [flame base, flame middle, flame tip, ember]
+#                       frozen-moment shards circling it that stop dead for a beat
+#                                     colors: [shard, shard shade, frost]
+#                     A new kind needs app code: a drawer in auras.ts + AURA_KINDS in
+#                     lightlings/core/auras.py
+#   colors            optional, overrides the kind's own colors (#RRGGBB or #RRGGBBAA)
+#
+# Unlocks (all optional - every one given must be met; none = free for everyone):
+#   player_level      your level
+#   bond_level        Bond any companion has ever reached
+#   prestige          prestiges any companion has; with bond_level, that Bond reached
+#                     again in the climb after the prestige
+#   seal              a seal id from triumphs/seals.yaml, completed
+
+auras:
+  - id: prestige-halo
+    name: Prestige halo
+    description: A gold ring with a light running around it.
+    kind: halo
+    prestige: 1
+
+  - id: twinkle
+    name: Twinkle
+    description: Little stars that glint around it.
+    kind: twinkle
+    player_level: 3
+
+  - id: fireflies
+    name: Fireflies
+    description: A few glowing friends drifting about.
+    kind: fireflies
+    player_level: 10
+
+  - id: falling-petals
+    name: Falling petals
+    description: Petals tumbling down around it.
+    kind: petals
+    player_level: 14
+
+  - id: arc-crackle
+    name: Arc crackle
+    description: Lightning leaping off its edges.
+    kind: arc-crackle
+    player_level: 18
+
+  - id: engram-orbit
+    name: Engram orbit
+    description: A legendary engram circling it.
+    kind: engram-orbit
+    player_level: 25
+
+  - id: void-wisps
+    name: Void wisps
+    description: A dark glow with wisps rising off it.
+    kind: void-wisps
+    player_level: 32
+
+  - id: strand-weave
+    name: Strand weave
+    description: Green threads woven around it.
+    kind: strand-weave
+    player_level: 38
+
+  - id: afterimage
+    name: Afterimage
+    description: Echoes of itself trailing behind.
+    kind: afterimage
+    player_level: 1
+
+  - id: kindled
+    name: Kindled
+    description: Little flames licking up off its back.
+    kind: kindled
+    player_level: 42
+
+  - id: frozen-moment
+    name: Frozen moment
+    description: Ice shards circle it, then time stops.
+    kind: frozen-moment
+    player_level: 45

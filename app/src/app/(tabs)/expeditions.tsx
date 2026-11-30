@@ -1,7 +1,7 @@
 // Expeditions: benched companions go on runs of their own. Fireteams that are
 // out (or back with a report) on top, today's board underneath. Sending happens
 // on the send sheet (app/expedition.tsx).
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';

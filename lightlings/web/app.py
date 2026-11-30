@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
+from lightlings.core.auras import load_auras
 from lightlings.core.bond import load_bond_rules
 from lightlings.core.bounties import load_bounties
 from lightlings.core.catalog import get_catalog
@@ -56,6 +57,7 @@ def _load_content() -> None:
     load_bounties()
     load_wishes()
     load_habitats()
+    load_auras()
     load_bond_rules()
     # After Bond rules - expedition types name Bond categories, checked on load
     load_expeditions()

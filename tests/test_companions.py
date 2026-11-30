@@ -142,6 +142,9 @@ def test_habitat_definitions(tmp_path):
         (default + "    decor: [snow, lights]\n", ValidationError, "need skyline"),
         (default.replace("'#82DBFF'", "'blue'", 1), ValidationError, "isn't a #RRGGBB"),
         (default + "    unlock_level: 5\n", ValueError, "unlock_level 1"),
+        (default + "    window_colors: []\n", ValidationError, "at least one"),
+        (default + "    window_colors: ['pink']\n", ValidationError, "isn't a #RRGGBB"),
+        (default + "    traveler_scale: 3\n", ValidationError, "between 0.5 and 2"),
     ]:
         path.write_text(body, encoding="utf-8")
         with pytest.raises(error, match=problem):
@@ -252,20 +255,20 @@ def test_companion_api(monkeypatch):
             for event in ("completion", "run", "idle", "pet", "asleep"):
                 assert c["lines"].get(event), f"{c['id']} has no '{event}' lines"
 
-        # Skins unlock by Bond: Golden needs the chicken at Bond 3 (650 Bond XP)
-        golden = {"companion_id": "chicken", "variant_id": "golden"}
-        assert client.put("/api/companions/active", json=golden).status_code == 409
+        # Skins unlock by Bond: Void needs the chicken at Bond 3 (650 Bond XP)
+        void = {"companion_id": "chicken", "variant_id": "void"}
+        assert client.put("/api/companions/active", json=void).status_code == 409
         with session_scope() as db:
             db.add(BountyClaim(bounty_id="x", week_start=utcnow(), companion_id="chicken",
                                bond_xp=650))
-        assert client.put("/api/companions/active", json=golden).status_code == 200
+        assert client.put("/api/companions/active", json=void).status_code == 200
         # Each companion remembers its look: swap away and back without naming a color
         monkeypatch.setattr(companion("engram"), "unlock_level", 1)
         assert client.put("/api/companions/active", json={"companion_id": "engram"}).json() == {
             "active": {"companion_id": "engram", "variant_id": "original"}}
-        assert listed()["chicken"]["look"] == "golden"
+        assert listed()["chicken"]["look"] == "void"
         back = client.put("/api/companions/active", json={"companion_id": "chicken"}).json()
-        assert back["active"] == golden
+        assert back["active"] == void
         assert client.put("/api/companions/active",
                           json={"companion_id": "dragon"}).status_code == 404
 
