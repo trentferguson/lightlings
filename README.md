@@ -6,6 +6,17 @@ Lightlings is an iPhone app that keeps a checklist of Destiny 2 content and give
 
 > **Status:** in beta on TestFlight. An App Store release is planned.
 
+<p align="center">
+  <img src=".github/screenshots/home.png" width="240" alt="Home: your companion, its wish and weekly bounties">
+  <img src=".github/screenshots/checklist.png" width="240" alt="The activities checklist">
+  <img src=".github/screenshots/customize.png" width="240" alt="Customizing a companion">
+</p>
+<p align="center">
+  <img src=".github/screenshots/expeditions.png" width="240" alt="Sending a fireteam on an expedition">
+  <img src=".github/screenshots/collections.png" width="240" alt="The trinket collection">
+  <img src=".github/screenshots/bond-up.png" width="240" alt="A Bond level-up celebration">
+</p>
+
 ## What's in it
 
 - **A checklist** of dungeons, exotic missions, lost sectors and more. Finishing them earns XP and levels you up.
