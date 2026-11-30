@@ -146,3 +146,14 @@ trinkets:
       name: Rewind
       description: If they wipe, time turns back for one more try
       effect: { second_chance: 0.4 }
+
+  - id: thousandth-oath
+    name: The Thousandth Oath
+    rarity: exotic
+    flavor: "Veshara's last promise. Still binding, apparently."
+    sources: [final-bargain]
+    ability:
+      name: Sworn together
+      description: Better odds when they go with a friend
+      effect: { success: 0.08 }
+      when: { with_friend: true }

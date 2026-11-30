@@ -489,8 +489,13 @@ def test_count_all_follows_the_content(tmp_path, monkeypatch):
     path.write_text(EVERYTHING, encoding="utf-8")
     load_seals(path)
     targets = lambda: [t for _, t in progress("curator")[0]]  # noqa: E731
+    from lightlings.core.trinkets import get_trinkets
+
+    trinkets = get_trinkets()
+    exotics = sum(1 for t in trinkets if t.rarity == "exotic")
     skins = sum(1 for c in get_companions() for v in c.variants if v.seal is None)
-    assert targets() == [11, 13, 2, 7, 4, skins, 21]
+    assert targets() == [
+        11, len(trinkets), exotics, len(get_companions()), len(get_habitats()), skins, 21]
 
     complete("shattered-throne:clear")
     assert progress("curator")[0][0] == (1, 11)
