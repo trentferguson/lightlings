@@ -28,7 +28,7 @@ import {
   Sparkles,
   SpeechBubble,
 } from '@/components/companion-effects';
-import { BondHearts } from '@/components/bond-hearts';
+import { BondHearts, PrestigeStar } from '@/components/bond-hearts';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { HabitatSky, HabitatStage } from '@/components/habitat-scene';
@@ -278,6 +278,7 @@ export function CompanionHero({
               <ThemedText type="subtitle" numberOfLines={1} style={styles.shrink}>
                 {companion.name}
               </ThemedText>
+              {companion.bond.prestige > 0 && <PrestigeStar prestige={companion.bond.prestige} />}
               <View style={styles.swapChip}>
                 <SymbolView
                   name={{ ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' }}
@@ -313,7 +314,7 @@ export function CompanionHero({
           </Pressable>
         </View>
 
-        <BondHearts bond={companion.bond} inline spread />
+        <BondHearts bond={companion.bond} inline spread showPrestige={false} />
       </View>
     </View>
   );

@@ -18,12 +18,15 @@ export function BondHearts({
   center = false,
   inline = false,
   spread = false,
+  showPrestige = true,
 }: {
   bond: Bond;
   center?: boolean;
   inline?: boolean;
   // With inline: hearts at the start, the count at the far end (the Home card)
   spread?: boolean;
+  // Off where the star is shown elsewhere (Home has it by the name), so the row fits
+  showPrestige?: boolean;
 }) {
   const atMax = bond.xp_for_next_level === null;
   const progress = atMax ? 0 : bond.xp_into_level / (bond.xp_for_next_level ?? 1);
@@ -39,7 +42,7 @@ export function BondHearts({
         accessibilityLabel={`${label}, ${
           atMax ? 'max Bond' : `${bond.xp_into_level} of ${bond.xp_for_next_level} to the next heart`
         }`}>
-        <HeartRow bond={bond} progress={progress} />
+        <HeartRow bond={bond} progress={progress} showPrestige={showPrestige} />
         <ThemedText type="pixel" themeColor="bond">
           {atMax ? 'Max' : `${bond.xp_into_level}/${bond.xp_for_next_level}`}
         </ThemedText>
@@ -49,7 +52,7 @@ export function BondHearts({
 
   return (
     <View style={[styles.bond, center && styles.center]} accessible accessibilityLabel={label}>
-      <HeartRow bond={bond} progress={progress} />
+      <HeartRow bond={bond} progress={progress} showPrestige={showPrestige} />
       <ThemedText type="small" themeColor="textSecondary">
         {atMax ? (
           'Max Bond - you two are inseparable'
@@ -66,15 +69,24 @@ export function BondHearts({
   );
 }
 
-function HeartRow({ bond, progress }: { bond: Bond; progress: number }) {
+// The gold star and how many times this companion has been prestiged
+export function PrestigeStar({ prestige }: { prestige: number }) {
+  return (
+    <View style={styles.prestige}>
+      <PixelStar scale={2} color={Colors.accent} />
+      <ThemedText type="pixel" themeColor="accent">
+        {prestige}
+      </ThemedText>
+    </View>
+  );
+}
+
+function HeartRow({ bond, progress, showPrestige }: { bond: Bond; progress: number; showPrestige: boolean }) {
   return (
     <View style={styles.hearts}>
-      {bond.prestige > 0 && (
-        <View style={styles.prestige}>
-          <PixelStar scale={2} color={Colors.accent} />
-          <ThemedText type="pixel" themeColor="accent">
-            {bond.prestige}
-          </ThemedText>
+      {showPrestige && bond.prestige > 0 && (
+        <View style={styles.prestigeGap}>
+          <PrestigeStar prestige={bond.prestige} />
         </View>
       )}
       {Array.from({ length: MAX_BOND }, (_, i) => (
@@ -98,5 +110,6 @@ const styles = StyleSheet.create({
   },
   spread: { justifyContent: 'space-between' },
   hearts: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  prestige: { flexDirection: 'row', alignItems: 'center', gap: 3, marginRight: 4 },
+  prestige: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  prestigeGap: { marginRight: 4 },
 });

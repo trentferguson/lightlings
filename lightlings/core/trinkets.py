@@ -633,16 +633,23 @@ def trinket_view(trinket: Trinket) -> dict:
     }
 
 
-def _describe_source(db: Session, source: str, type_names: dict[str, str]) -> str:
+def _describe_source(
+    db: Session, source: str, type_names: dict[str, str], raid_names: dict[str, str]
+) -> str:
     if source == ANY:
         return "Any expedition"
     if source in type_names:
         return f"{type_names[source]} expeditions"
+    # Raids are ours, not catalog content
+    if source in raid_names:
+        return f"{raid_names[source]} raid"
     content = db.get(Content, source)
     return f"{content.name} expeditions" if content else source
 
 
-def collection_view(db: Session, type_names: dict[str, str]) -> dict:
+def collection_view(
+    db: Session, type_names: dict[str, str], raid_names: dict[str, str] | None = None
+) -> dict:
     # Every trinket, found or not - Collections shows the unfound ones as silhouettes
     # with where they drop
     found = found_trinkets(db)
@@ -665,7 +672,7 @@ def collection_view(db: Session, type_names: dict[str, str]) -> dict:
         items.append({
             **trinket_view(trinket),
             "sources": [f"Level {trinket.gift_level} gift"] if trinket.gift_level is not None
-            else [_describe_source(db, s, type_names) for s in trinket.sources],
+            else [_describe_source(db, s, type_names, raid_names or {}) for s in trinket.sources],
             "found": trinket.id in owned,
             "count": f.count if f else int(trinket.id in owned),
             "first_found": first,

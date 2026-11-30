@@ -449,6 +449,12 @@ def test_level_gifts_are_owned_by_level_and_never_drop(tmp_path, monkeypatch):
     assert (shell["found"], shell["count"], shell["first_found"]) == (True, 1, None)
     assert shell["sources"] == ["Level 7 gift"] and shell["gift_level"] == 7
 
+    # Raids aren't catalog content, so their names come in separately
+    with session_scope() as db:
+        view = collection_view(db, {}, {"brass-archive": "The Brass Archive"})
+    hourglass = next(t for t in view["trinkets"] if t["id"] == "cracked-hourglass")
+    assert hourglass["sources"] == ["The Brass Archive raid"]
+
     def write(extra):
         (tmp_path / "trinkets.yaml").write_text(
             "rarities: { common: { name: Common, color: '#FFFFFF', weight: 1 } }\n"
