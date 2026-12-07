@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Fragment, useState } from 'react';
+import { type ComponentRef, Fragment, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 
 import { CampaignCard } from '@/components/campaign-card';
 import { ContentRow, ROW_RESIZE } from '@/components/content-row';
@@ -15,6 +16,7 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useApiData } from '@/hooks/use-api-data';
 import { useGoalToggle } from '@/hooks/use-goal-toggle';
 import { api, type Content, type Goal } from '@/lib/api';
+import { selectionAsync } from '@/lib/haptics';
 
 // Every kind of trackable content on one page, one pill per kind. Roughly biggest to
 // smallest; Dungeons first since it's the one you'll open most.
@@ -31,6 +33,11 @@ type Kind = (typeof SECTIONS)[number]['kind'];
 type ActivitiesData = Record<Kind, Content[]>;
 
 const isKind = (value: unknown): value is Kind => SECTIONS.some((s) => s.kind === value);
+const indexOf = (kind: Kind) => SECTIONS.findIndex((s) => s.kind === kind);
+
+// A swipe this far, or a quick flick, switches sections
+const SWIPE_DISTANCE = 60;
+const SWIPE_VELOCITY = 500;
 
 // Module-level so useApiData gets a stable fetcher. Everything loads together so
 // switching pills is instant and every pill's count is filled in.
@@ -46,7 +53,13 @@ export default function ActivitiesScreen() {
   // Other screens can open a specific pill: /activities?section=lost_sector.
   // Otherwise the tab stays mounted, so it reopens on the last pill you picked.
   const { section: requested } = useLocalSearchParams<{ section?: string }>();
-  const [section, setSection] = useState<Kind>(isKind(requested) ? requested : 'dungeon');
+  const [section, setSectionState] = useState<Kind>(isKind(requested) ? requested : 'dungeon');
+  // Which way the new section slides in: from the side it sits on in the pill row
+  const [direction, setDirection] = useState<'left' | 'right'>('right');
+  const setSection = (next: Kind) => {
+    setDirection(indexOf(next) < indexOf(section) ? 'left' : 'right');
+    setSectionState(next);
+  };
   // Follow a new ?section= during render (React's pattern for state that tracks a
   // prop), rather than in an effect that renders twice
   const [lastRequested, setLastRequested] = useState(requested);
@@ -57,66 +70,95 @@ export default function ActivitiesScreen() {
 
   const items = activities.data?.[section] ?? [];
 
+  // Swipe left/right through the pills. Horizontal only, so vertical scrolling and
+  // pull-to-refresh keep working; no wrap-around at either end.
+  const swipe = usePanGesture({
+    activeOffsetX: [-20, 20],
+    failOffsetY: [-15, 15],
+    runOnJS: true,
+    onDeactivate: (e) => {
+      if (e.canceled) return;
+      const step =
+        e.translationX < -SWIPE_DISTANCE || e.velocityX < -SWIPE_VELOCITY
+          ? 1
+          : e.translationX > SWIPE_DISTANCE || e.velocityX > SWIPE_VELOCITY
+            ? -1
+            : 0;
+      const next = SECTIONS[indexOf(section) + step];
+      if (step === 0 || !next) return;
+      selectionAsync();
+      setSection(next.kind);
+    },
+  });
+
   return (
     <Screen refreshing={activities.refreshing} onRefresh={activities.reload}>
       <ScreenTitle title="Activities" />
 
       <SectionPicker selected={section} onSelect={setSection} />
 
-      {activities.data && <ProgressSummary progress={sumProgress(items)} />}
+      <GestureDetector gesture={swipe}>
+        <Animated.View
+          // Remounts per section so the slide-in plays on every switch
+          key={section}
+          entering={(direction === 'right' ? FadeInRight : FadeInLeft).duration(180)}
+          style={styles.sectionBody}>
+          {activities.data && <ProgressSummary progress={sumProgress(items)} />}
 
-      {activities.loading && <ActivityIndicator color={Colors.textSecondary} />}
-      {(activities.error || toggleError) && (
-        <ThemedText type="small" themeColor="danger">
-          {activities.error ?? toggleError}
-        </ThemedText>
-      )}
+          {activities.loading && <ActivityIndicator color={Colors.textSecondary} />}
+          {(activities.error || toggleError) && (
+            <ThemedText type="small" themeColor="danger">
+              {activities.error ?? toggleError}
+            </ThemedText>
+          )}
 
-      {section === 'campaign' &&
-        items.map((campaign) => <CampaignCard key={campaign.id} campaign={campaign} />)}
+          {section === 'campaign' &&
+            items.map((campaign) => <CampaignCard key={campaign.id} campaign={campaign} />)}
 
-      {(section === 'dungeon' || section === 'exotic_mission') && items.length > 0 && (
-        <Animated.View layout={ROW_RESIZE}>
-          <Card style={styles.listCard}>
-            {items.map((item, i) => (
-              <ContentRow
-                key={item.id}
-                content={item}
-                busyGoalId={busyGoalId}
-                onToggle={toggle}
-                separated={i > 0}
-              />
-            ))}
-          </Card>
-        </Animated.View>
-      )}
-
-      {section === 'lost_sector' &&
-        groupByLocation(items).map(([location, sectors]) => (
-          <Fragment key={location}>
-            <Animated.View layout={ROW_RESIZE}>
-              <GroupLabel>{location}</GroupLabel>
-            </Animated.View>
+          {(section === 'dungeon' || section === 'exotic_mission') && items.length > 0 && (
             <Animated.View layout={ROW_RESIZE}>
               <Card style={styles.listCard}>
-                {sectors.map((item, i) => (
+                {items.map((item, i) => (
                   <ContentRow
                     key={item.id}
                     content={item}
                     busyGoalId={busyGoalId}
                     onToggle={toggle}
-                    showSubtitle={false}
                     separated={i > 0}
                   />
                 ))}
               </Card>
             </Animated.View>
-          </Fragment>
-        ))}
+          )}
 
-      {(section === 'solo_op' || section === 'distortion') && items.length > 0 && (
-        <SingleGoalList items={items} busyGoalId={busyGoalId} onToggle={toggle} />
-      )}
+          {section === 'lost_sector' &&
+            groupByLocation(items).map(([location, sectors]) => (
+              <Fragment key={location}>
+                <Animated.View layout={ROW_RESIZE}>
+                  <GroupLabel>{location}</GroupLabel>
+                </Animated.View>
+                <Animated.View layout={ROW_RESIZE}>
+                  <Card style={styles.listCard}>
+                    {sectors.map((item, i) => (
+                      <ContentRow
+                        key={item.id}
+                        content={item}
+                        busyGoalId={busyGoalId}
+                        onToggle={toggle}
+                        showSubtitle={false}
+                        separated={i > 0}
+                      />
+                    ))}
+                  </Card>
+                </Animated.View>
+              </Fragment>
+            ))}
+
+          {(section === 'solo_op' || section === 'distortion') && items.length > 0 && (
+            <SingleGoalList items={items} busyGoalId={busyGoalId} onToggle={toggle} />
+          )}
+        </Animated.View>
+      </GestureDetector>
     </Screen>
   );
 }
@@ -130,8 +172,21 @@ function SectionPicker({
   selected: Kind;
   onSelect: (kind: Kind) => void;
 }) {
+  // Keep the picked pill on screen - swiping can pick one that's scrolled off the edge
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const pillX = useRef<Partial<Record<Kind, number>>>({});
+  const scrollToPill = (kind: Kind, animated: boolean) => {
+    const x = pillX.current[kind];
+    if (x !== undefined)
+      scrollRef.current?.scrollTo({ x: Math.max(0, x - Spacing.five), animated });
+  };
+  useEffect(() => {
+    scrollToPill(selected, true);
+  }, [selected]);
+
   return (
     <ScrollView
+      ref={scrollRef}
       horizontal
       showsHorizontalScrollIndicator={false}
       // Bleed to the screen edges so pills scroll under the side padding
@@ -143,6 +198,11 @@ function SectionPicker({
           <Pressable
             key={kind}
             onPress={() => onSelect(kind)}
+            onLayout={(e) => {
+              pillX.current[kind] = e.nativeEvent.layout.x;
+              // Opened straight onto a later pill (?section=)
+              if (active) scrollToPill(kind, false);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}>
@@ -205,6 +265,9 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: Colors.backgroundSelected },
   pressed: { opacity: 0.7 },
+  // Matches Screen's gap, which no longer reaches inside this wrapper. The min height
+  // gives short sections some room to swipe on.
+  sectionBody: { gap: Spacing.three, minHeight: 400 },
   listCard: { gap: 0, paddingVertical: Spacing.one },
   separated: { borderTopWidth: 1, borderTopColor: Colors.border },
 });
