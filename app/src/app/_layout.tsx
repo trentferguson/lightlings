@@ -11,6 +11,8 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { CantReach, UpdateRequired } from '@/components/app-gates';
@@ -92,58 +94,64 @@ export default function RootLayout() {
   ) : null;
 
   return (
-    <ThemeProvider value={navTheme}>
-      <StatusBar style="light" />
-      {/* Stays put when a gate swaps in, so the splash doesn't play again */}
-      <AnimatedSplashOverlay />
-      {gate ?? (
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Protected guard={!inside || checking}>
-            <Stack.Screen name="sign-in" />
-          </Stack.Protected>
-          <Stack.Protected guard={inside && onboarding === 'needed'}>
-            <Stack.Screen name="onboarding" />
-          </Stack.Protected>
-          <Stack.Protected guard={home}>
-            <Stack.Screen name="(tabs)" />
-            {/* Picking a fireteam for an expedition. Standard 'modal' (iOS page sheet) rather than
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider value={navTheme}>
+        <StatusBar style="light" />
+        {/* Stays put when a gate swaps in, so the splash doesn't play again */}
+        <AnimatedSplashOverlay />
+        {gate ?? (
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Protected guard={!inside || checking}>
+              <Stack.Screen name="sign-in" />
+            </Stack.Protected>
+            <Stack.Protected guard={inside && onboarding === 'needed'}>
+              <Stack.Screen name="onboarding" />
+            </Stack.Protected>
+            <Stack.Protected guard={home}>
+              <Stack.Screen name="(tabs)" />
+              {/* Picking a fireteam for an expedition. Standard 'modal' (iOS page sheet) rather than
                 'formSheet': a ScrollView rendered blank inside a detent form sheet in Expo Go. */}
-            <Stack.Screen name="expedition" options={{ presentation: 'modal' }} />
-            {/* The active companion's dressing room - a full page with a cyan "< Home" back
+              <Stack.Screen name="expedition" options={{ presentation: 'modal' }} />
+              {/* The active companion's dressing room - a full page with a cyan "< Home" back
                 button floating over it: the page scrolls under the transparent header, so the
                 bar beside the button isn't dead space (iOS 26 fades content under it) */}
-            <Stack.Screen
-              name="customize"
-              options={{
-                headerShown: true,
-                title: '',
-                headerBackTitle: 'Home',
-                headerTransparent: true,
-                headerShadowVisible: false,
-                headerTintColor: Colors.arc,
-                headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
-              }}
-            />
-            <Stack.Screen
-              name="trinkets"
-              options={{
-                headerShown: true,
-                title: '',
-                headerBackTitle: 'Back',
-                headerTransparent: true,
-                headerShadowVisible: false,
-                headerTintColor: Colors.arc,
-                headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
-              }}
-            />
-            {/* Its own stack (account, notifications...), each page drawing its own header so
+              <Stack.Screen
+                name="customize"
+                options={{
+                  headerShown: true,
+                  title: '',
+                  headerBackTitle: 'Home',
+                  headerTransparent: true,
+                  headerShadowVisible: false,
+                  headerTintColor: Colors.arc,
+                  headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
+                }}
+              />
+              <Stack.Screen
+                name="trinkets"
+                options={{
+                  headerShown: true,
+                  title: '',
+                  headerBackTitle: 'Back',
+                  headerTransparent: true,
+                  headerShadowVisible: false,
+                  headerTintColor: Colors.arc,
+                  headerBackTitleStyle: { fontFamily: Fonts.bodyMedium },
+                }}
+              />
+              {/* Its own stack (account, notifications...), each page drawing its own header so
                 the companion's speech bubble can share the back link's row */}
-            <Stack.Screen name="settings" />
-          </Stack.Protected>
-        </Stack>
-      )}
-      {/* Not during onboarding: the first sync's level and seals would pop up over it */}
-      {home && !gate && <CelebrationHost />}
-    </ThemeProvider>
+              <Stack.Screen name="settings" />
+            </Stack.Protected>
+          </Stack>
+        )}
+        {/* Not during onboarding: the first sync's level and seals would pop up over it */}
+        {home && !gate && <CelebrationHost />}
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
